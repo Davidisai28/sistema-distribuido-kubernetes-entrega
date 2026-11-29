@@ -49,6 +49,9 @@ accesibles al escáner y revisar los controles manuales aplicables.
 [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46223339458) ·
 [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46223339458/artifacts/15294438682)
 
+La [clasificación de los 74 hallazgos](CIS-HALLAZGOS.md) separa los controles
+corroborados por evidencia auxiliar, las excepciones y las verificaciones abiertas.
+
 ## Credenciales y certificados
 
 Antes de aplicar dev o prod en un contexto aislado, instala cert-manager

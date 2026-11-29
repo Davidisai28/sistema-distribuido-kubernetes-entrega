@@ -271,3 +271,34 @@ conexión protegida mediante `PG_CONN_STR` fuera del repositorio. Validar
 entornos aislados, una contención del bloqueo desde dos sesiones y el
 respaldo del propio estado. El backend debe quedar accesible incluso si se
 pierde todo el clúster que describe.
+
+### Verificación mínima de la VIP en la red objetivo
+
+Reservar una IPv4 libre fuera del rango DHCP en la VLAN de los nodos que
+anunciarán la VIP. Confirmar desde esa VLAN que la red admite ARP y el
+anuncio de la IP por esos nodos. Si los nodos son contenedores en un puente
+privado, confirmar primero que existe un dominio L2 compartido con el
+cliente objetivo. Una VIP del puente privado solo acredita alcance dentro
+de ese puente.
+
+Con autorización de cambio, conservar la configuración previa de Traefik,
+comprobar que MetalLB y sus CRD estén listos y que no haya otro controlador
+reclamando el Service, y aplicar la plantilla de pool y anuncio con la VIP
+como `/32`. Vincular el Service de Traefik al pool existente. Conservar la
+entrada actual durante la prueba y evitar cambios de DNS o PVC.
+
+Desde un cliente independiente en la VLAN, usar el hostname vigente y la
+CA del catálogo para probar la VIP. Guardar el estado del Service y el
+anuncio, la entrada ARP, la respuesta HTTPS y el nodo anunciante.
+
+```bash
+kubectl --context "$contexto_objetivo" -n kube-system get service traefik -o yaml
+kubectl --context "$contexto_objetivo" -n metallb-system get servicel2status -o yaml
+curl --fail --show-error --max-time 8 --cacert "$ca_catalogo" \
+  --resolve "$host_catalogo:443:$vip" "https://$host_catalogo/api/readyz"
+ip neigh show to "$vip"
+```
+
+El criterio es obtener respuesta HTTPS desde esa VLAN a la VIP anunciada.
+Si el ensayo falla, restaurar la configuración previa del Service y retirar
+el pool o anuncio creado para la prueba según el procedimiento de la ventana.

@@ -234,3 +234,26 @@ SHA-256. Para una entrega, adjuntar los resultados resumidos desde los
 respaldos privados sin publicar configuraciones con credenciales.
 El [procedimiento Longhorn](ALMACENAMIENTO-PROD.md) prepara el ensayo
 pendiente de pérdida de nodo en un clúster separado.
+
+## Dependencias pendientes en el repositorio de entrega
+
+- **P4.3.** La [verificación histórica](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/45916978611)
+  confirmó la lectura por digest, las firmas de la identidad OIDC del workflow
+  original y las atestaciones CycloneDX de web, API y worker. La
+  [verificación de entrega](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46231300390)
+  intercambió correctamente su token efímero, pero GHCR devolvió 404 al hacer
+  HEAD de los tres manifiestos. La sesión administrativa disponible carece
+  del alcance `read:packages`. El propietario de los paquetes debe confirmar
+  que siguen presentes los tres digests y revisar `Manage Actions access`
+  en cada paquete. Si falta acceso, conceder a entrega el permiso Read y
+  repetir `verify-release-ghcr.yml`, que solo lee y comprueba firmas y SBOM.
+- **P4.4.** La API confirma que el repositorio es privado, `main` carece de
+  protección y faltan entornos de Actions. La sesión administrativa no expone
+  la suscripción. GitHub exige un plan compatible para proteger ramas privadas
+  y reserva los revisores obligatorios en repositorios privados fuera de
+  Free, Pro y Team. Para acreditar el criterio deben existir protección
+  efectiva de `main` y aprobación manual exigida por el entorno. El modo
+  `verify-gate` se reserva para probar ambos controles con Terraform
+  deshabilitado hasta que las dependencias estén configuradas.
+  [Ramas protegidas](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) ·
+  [Entornos y revisores](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
