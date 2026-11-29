@@ -127,12 +127,3 @@ jobs:
     needs: image-changes
     if: ${{ !cancelled() && (github.event_name != 'push' || needs.image-changes.outputs.build != 'false') }}
     uses: ./.github/workflows/images.yml
-
-  publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [node, configuration, secrets, images]
-    permissions:
-      contents: write
-      packages: write
-      id-token: write
-    uses: ./.github/workflows/release.yml

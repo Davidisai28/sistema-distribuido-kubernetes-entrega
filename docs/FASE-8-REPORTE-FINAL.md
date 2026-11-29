@@ -246,9 +246,8 @@ pendiente de pérdida de nodo en un clúster separado.
   la suscripción. GitHub exige un plan compatible para proteger ramas privadas
   y reserva los revisores obligatorios en repositorios privados fuera de
   Free, Pro y Team. Para acreditar el criterio deben existir protección
-  efectiva de `main` y aprobación manual exigida por el entorno. El modo
-  `verify-gate` se reserva para probar ambos controles con Terraform
-  deshabilitado hasta que las dependencias estén configuradas.
+  efectiva de `main` y aprobación manual exigida por el entorno. El workflow
+  de validación ejecuta solo fmt, validate y planes locales sin recursos.
   [Ramas protegidas](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) ·
   [Entornos y revisores](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 

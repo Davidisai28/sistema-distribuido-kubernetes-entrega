@@ -32,14 +32,13 @@ for component in web api worker; do
 done
 ```
 
-## Plan en PR y aprobación de apply local
+## Plan en PR
 
 `terraform.yml` valida los módulos de referencia sin backend y genera
 planes para dev y prod desde el root local, sin depender de tfvars
 ignorados. `terraform-local.sh` copia solo el `main.tf` de ese root a un
 directorio temporal y comprueba que el plan sea de salida, sin cambios
-de recursos. El apply de ese plan solo guarda la salida k3d en un estado
-temporal.
+de recursos. El workflow termina tras las validaciones y los planes.
 
 `terraform-plan-comment.yml` comenta el resultado y enlaza al registro de
 los dos planes tras una corrida exitosa del mismo repositorio. Verifica
@@ -47,21 +46,12 @@ el PR abierto y su SHA actual. El job con permiso de comentar usa solo
 metadatos de GitHub, sin checkout ni artefactos del PR. Los forks tienen
 validación de lectura y consultan el plan en la corrida.
 
-Para verificar la aprobación en GitHub, configurar la protección de
-`main` y el entorno `terraform-local-apply` con rama permitida
-`main`, revisores requeridos, revisión propia deshabilitada y variable
-`TERRAFORM_LOCAL_APPLY_ENABLED=true`. Despachar el workflow manualmente
-desde `main` y capturar el job esperando aprobación y el resultado tras
-aprobar. El job se limita al root local, sin credenciales de nube,
-proveedores ni aprovisionamiento. La disponibilidad de las reglas de
-revisión depende del repositorio y plan de GitHub.
-
 ## Publicación y verificación en GHCR
 
-Al integrar el cambio en `main`, la corrida de CI del push ejecuta
-`release.yml` cuando pasan los checks de Node, configuración, secretos e
-imágenes del mismo commit. `release-preview.yml` sigue disponible para
-generar artefactos manualmente. Terraform conserva su workflow independiente.
+CI construye y escanea imágenes sin llamar a `release.yml`.
+`release-preview.yml` genera artefactos manuales. El workflow de
+publicación conserva su implementación y permanece separado de estas
+validaciones.
 
 La publicación vuelve a construir y escanear las tres imágenes con el script
 existente antes de autenticarse con el `GITHUB_TOKEN` efímero. Publica
@@ -70,11 +60,10 @@ usa OIDC para firmar y atestiguar el SBOM CycloneDX de cada digest y luego
 verifica ambos. Fulcio toma la identidad del workflow reutilizable desde
 `job_workflow_ref`. [Identidad OIDC de Fulcio](https://github.com/sigstore/fulcio/blob/main/docs/oidc.md)
 
-En GitHub, abre **Actions → CI** para el commit, comprueba que el job de
-publicación pase y descarga `release-<commit>`. En **Packages**, confirma la
-etiqueta y el digest de Web, API y Worker. Si el paquete ya existe, el
-repositorio debe tener acceso de escritura en **Manage Actions access**. Para
-verificación externa de paquetes privados se necesita acceso de lectura a GHCR.
+Cuando se autorice un flujo de publicación, el repositorio que lo ejecute
+necesitará acceso de escritura en **Manage Actions access**. La
+verificación de paquetes privados usa el workflow de solo lectura
+`verify-release-ghcr.yml`.
 [Permisos de GitHub Packages](https://docs.github.com/en/packages/managing-github-packages-using-github-actions-workflows/publishing-and-installing-a-package-with-github-actions)
 
 Desde el directorio del artefacto extraído, con Cosign 3.0.5 y jq, sustituye
@@ -101,8 +90,3 @@ verificada. El job publica paquetes y sus evidencias de firma. El job de promoci
 en una rama `promotion/catalog-<SHA>`. Revisa su diff y abre el PR de
 promoción desde esa rama. El job conserva el nombre de la rama en el
 resumen de Actions.
-
-Para comprobar la aprobación sin ejecutar Terraform apply, selecciona
-`verify-gate` al lanzar el workflow de infraestructura. El job comparte
-la condición de rama protegida y el environment de `apply`. La operación
-por defecto es `validate`.
