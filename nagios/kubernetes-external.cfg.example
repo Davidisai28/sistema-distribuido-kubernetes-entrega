@@ -1,0 +1,45 @@
+# Include from an external Nagios instance after adapting address and ports.
+# Choose an address reachable from that monitor. Existing objects are independent.
+define command {
+    command_name parcial3_k8s_https
+    command_line $USER1$/check_http -I $HOSTADDRESS$ -H $ARG1$ -p $ARG2$ -u $ARG3$ -e $ARG4$ -S --sni -w 2 -c 5
+}
+define command {
+    command_name parcial3_k8s_tls_expiry
+    command_line $USER1$/check_http -I $HOSTADDRESS$ -H $ARG1$ -p $ARG2$ --sni -C 21,7
+}
+define command {
+    command_name parcial3_k8s_tcp
+    command_line $USER1$/check_tcp -H $HOSTADDRESS$ -p $ARG1$ -w 2 -c 5
+}
+define host {
+    use generic-host
+    host_name parcial3-k3d-external
+    alias Parcial 3 Kubernetes
+    address 127.0.0.1
+    check_command parcial3_k8s_tcp!18443
+}
+define service {
+    use generic-service
+    host_name parcial3-k3d-external
+    service_description Catalog HTTPS authentication challenge
+    check_command parcial3_k8s_https!catalog.dev.parcial3.test!18083!/!401
+}
+define service {
+    use generic-service
+    host_name parcial3-k3d-external
+    service_description API readiness HTTPS
+    check_command parcial3_k8s_https!catalog.dev.parcial3.test!18083!/api/readyz!200
+}
+define service {
+    use generic-service
+    host_name parcial3-k3d-external
+    service_description Kubernetes API TCP reachability
+    check_command parcial3_k8s_tcp!18443
+}
+define service {
+    use generic-service
+    host_name parcial3-k3d-external
+    service_description Catalog TLS certificate expiry
+    check_command parcial3_k8s_tls_expiry!catalog.dev.parcial3.test!18083
+}

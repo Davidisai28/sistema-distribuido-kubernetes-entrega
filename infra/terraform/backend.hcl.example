@@ -1,0 +1,4 @@
+bucket               = "REPLACE-versioned-encrypted-state-bucket"
+key                  = "parcial3/cluster.tfstate"
+region               = "us-east-1"
+workspace_key_prefix = "environments"

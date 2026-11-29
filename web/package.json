@@ -1,0 +1,16 @@
+{
+  "name": "parcial3-browser-telemetry",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild telemetry.js --bundle --minify --platform=browser --outfile=dist/telemetry.js"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "1.9.1",
+    "@opentelemetry/exporter-trace-otlp-http": "0.219.0",
+    "@opentelemetry/resources": "2.8.0",
+    "@opentelemetry/sdk-trace-web": "2.8.0",
+    "esbuild": "0.28.2"
+  }
+}

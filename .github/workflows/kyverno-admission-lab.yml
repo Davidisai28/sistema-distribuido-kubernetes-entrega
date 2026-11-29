@@ -1,0 +1,34 @@
+name: Laboratorio de admisión de imágenes firmadas con Kyverno
+run-name: Laboratorio de admisión de imágenes firmadas con Kyverno · ejecución ${{ github.run_number }}
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 17
+    env:
+      LAB_NAME: p3-kyverno-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Test image admission
+        timeout-minutes: 14
+        env:
+          GHCR_READ_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/kyverno-admission-lab.sh run
+      - name: Verify cleanup
+        if: always()
+        timeout-minutes: 1
+        run: bash .github/scripts/kyverno-admission-lab.sh cleanup
+      - name: Upload lab evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: kyverno-admission-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/parcial3-kyverno/evidence/
+          retention-days: 7
+          if-no-files-found: error

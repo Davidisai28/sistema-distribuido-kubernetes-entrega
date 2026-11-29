@@ -1,0 +1,98 @@
+name: Validación de infraestructura
+run-name: Validación de infraestructura · ejecución ${{ github.run_number }}
+
+on:
+  pull_request:
+    paths:
+      - 'infra/terraform/**'
+      - '.github/workflows/terraform.yml'
+      - '.github/scripts/terraform-local.sh'
+  push:
+    branches: [main]
+    paths:
+      - 'infra/terraform/**'
+      - '.github/workflows/terraform.yml'
+      - '.github/scripts/terraform-local.sh'
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Operación de Terraform local
+        type: choice
+        options: [validate, verify-gate, apply]
+        default: validate
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: 1.11.4
+          terraform_wrapper: false
+      - uses: terraform-linters/setup-tflint@90f302c255ef959cbfb4bd10581afecdb7ece3e6 # v4
+        with:
+          tflint_version: v0.58.1
+      - name: Format, initialize without backend and validate
+        run: |
+          terraform -chdir=infra/terraform fmt -check . modules/storage modules/network modules/k3s-nodes
+          terraform -chdir=infra/terraform init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/terraform validate
+      - name: Validate Flux bootstrap without a backend or cluster
+        run: |
+          terraform -chdir=infra/terraform/flux fmt -check
+          terraform -chdir=infra/terraform/flux init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra/terraform/flux validate
+      - name: Validate isolated k3d plans
+        run: |
+          terraform -chdir=infra/terraform/local fmt -check -recursive
+          for profile in dev prod; do
+            bash .github/scripts/terraform-local.sh plan "$profile"
+          done
+      - name: Lint Terraform modules
+        run: |
+          tflint --chdir=infra/terraform --init
+          for directory in . modules/storage modules/network modules/k3s-nodes; do
+            tflint --chdir="infra/terraform/$directory" --config "$GITHUB_WORKSPACE/infra/terraform/.tflint.hcl"
+          done
+      - name: Check Terraform security policies
+        run: pipx run 'checkov==3.4.7' --directory infra/terraform --framework terraform --compact --skip-download --skip-path "^flux/" --skip-path "^modules/flux-bootstrap/"
+
+  apply-local:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && inputs.operation != 'validate'
+    needs: validate
+    environment: terraform-local-apply
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Confirm protected environment gate
+        if: inputs.operation == 'verify-gate'
+        run: echo "Protected environment gate passed"
+      - if: inputs.operation == 'apply'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - if: inputs.operation == 'apply'
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: 1.11.4
+          terraform_wrapper: false
+      - name: Apply output-only local plans
+        if: inputs.operation == 'apply'
+        env:
+          ENABLED: ${{ vars.TERRAFORM_LOCAL_APPLY_ENABLED }}
+        run: |
+          test "$ENABLED" = true
+          for profile in dev prod; do
+            bash .github/scripts/terraform-local.sh apply "$profile"
+          done

@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catalog-redis-config
+data:
+  redis-additional.conf: |
+    appendonly yes
+    appendfsync everysec
+---
+apiVersion: redis.redis.opstreelabs.in/v1beta2
+kind: RedisReplication
+metadata:
+  name: catalog-redis
+spec:
+  clusterSize: 3
+  redisConfig:
+    additionalRedisConfig: catalog-redis-config
+  kubernetesConfig:
+    image: quay.io/opstree/redis:v7.2.16
+    imagePullPolicy: IfNotPresent
+    redisSecret: {name: catalog-redis-password, key: password}
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {cpu: 500m, memory: 256Mi}
+  podSecurityContext:
+    runAsUser: 1000
+    fsGroup: 1000
+  acl:
+    secret:
+      secretName: catalog-redis-acl
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+      - topologyKey: kubernetes.io/hostname
+        labelSelector:
+          matchLabels:
+            app: catalog-redis
+  storage:
+    keepAfterDelete: true
+    volumeClaimTemplate:
+      spec:
+        storageClassName: parcial3-replicated
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 1Gi}
+  pdb:
+    enabled: true
+    minAvailable: 2
+  sentinel:
+    size: 3
+    quorum: "2"
+    resolveHostnames: "yes"
+    announceHostnames: "yes"
+    image: quay.io/opstree/redis-sentinel:v7.2.16
+    imagePullPolicy: IfNotPresent
+    redisSecret: {name: catalog-redis-sentinel-password, key: password}
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {cpu: 300m, memory: 256Mi}
+    topologySpreadConstraints:
+    - maxSkew: 1
+      minDomains: 3
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          role: sentinel
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: catalog-redis-sentinel
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      role: sentinel

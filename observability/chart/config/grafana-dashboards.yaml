@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+- name: parcial3
+  type: file
+  folder: Parcial 3
+  options:
+    path: /etc/grafana/parcial3-dashboards

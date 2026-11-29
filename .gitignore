@@ -1,0 +1,49 @@
+# Local environment files (keep the documented template tracked).
+.env
+.env.*
+!.env.example
+clusters/catalog-secrets.env
+application/node_modules/
+
+# Credentials, private keys, and certificates.
+secrets/
+**/secrets/
+*.secret
+*.credentials
+credentials.json
+*_credentials.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# Local database exports and backups.
+*.sql.gz
+*.archive.gz
+/:USERPROFILE*
+*.dump
+*.bak
+backups/
+**/backups/
+
+# Local Terraform state, plans and input overrides.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.auto.tfvars
+*.auto.tfvars.json
+terraform.tfvars
+terraform.tfvars.json
+backend.hcl
+web/node_modules/
+web/dist/
+
+# macOS
+.DS_Store
+
+# Python bytecode
+__pycache__/
+*.pyc

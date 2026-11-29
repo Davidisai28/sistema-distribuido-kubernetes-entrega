@@ -1,0 +1,154 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: worker
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+      - name: worker
+        image: parcial3-catalog-worker:local
+        imagePullPolicy: IfNotPresent
+        resources:
+          requests:
+            cpu: 75m
+            memory: 96Mi
+          limits:
+            cpu: 400m
+            memory: 256Mi
+        env:
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://otel-agent.observability.svc:4318
+        - name: POD_UID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.uid
+        - name: POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: OTEL_RESOURCE_ATTRIBUTES
+          value: k8s.pod.uid=$(POD_UID),k8s.namespace.name=$(POD_NAMESPACE)
+        - name: DB_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: DB_HOST
+        - name: DB_NAME
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: DB_NAME
+        - name: DB_USER
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: DB_READ_USER
+        - name: DB_POOL_LIMIT
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: DB_POOL_LIMIT
+        - name: MONGO_HOSTS
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: MONGO_HOSTS
+        - name: MONGO_DB
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: MONGO_DB
+        - name: MONGO_USER
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: MONGO_WRITE_USER
+        - name: MONGO_REPLICA_SET
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: MONGO_REPLICA_SET
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: catalog-secrets
+              key: DB_READ_PASSWORD
+        - name: MONGO_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: catalog-secrets
+              key: MONGO_WRITE_PASSWORD
+        - name: REDIS_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: REDIS_HOST
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: catalog-secrets
+              key: REDIS_PASSWORD
+        - name: AMQP_HOST
+          value: rabbitmq
+        - name: AMQP_USER
+          valueFrom:
+            secretKeyRef:
+              name: catalog-broker-identity
+              key: username
+        - name: AMQP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: catalog-broker-identity
+              key: password
+        - name: REDIS_USERNAME
+          value: catalog
+        ports:
+        - name: http
+          containerPort: 8081
+          protocol: TCP
+        startupProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 5
+          timeoutSeconds: 5
+          failureThreshold: 12
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: http
+          periodSeconds: 20
+          timeoutSeconds: 5
+          failureThreshold: 5
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      terminationGracePeriodSeconds: 20
+      serviceAccountName: catalog-workload
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault

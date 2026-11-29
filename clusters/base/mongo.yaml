@@ -1,0 +1,317 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongo-peers
+spec:
+  selector:
+    app.kubernetes.io/name: mongo
+  ports:
+  - name: mongo
+    port: 27017
+    targetPort: mongo
+    protocol: TCP
+  clusterIP: None
+  publishNotReadyAddresses: true
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mongo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mongo
+    spec:
+      automountServiceAccountToken: false
+      initContainers:
+      - name: replica-key
+        image: mongo:8
+        imagePullPolicy: IfNotPresent
+        resources:
+          requests:
+            cpu: 20m
+            memory: 24Mi
+          limits:
+            cpu: 100m
+            memory: 64Mi
+        command:
+        - sh
+        - -ec
+        - |
+          cp /credentials/MONGO_REPLICA_KEY /mongo-key/keyfile
+          chmod 0400 /mongo-key/keyfile
+        volumeMounts:
+        - name: credentials
+          mountPath: /credentials
+          readOnly: true
+        - name: replica-key
+          mountPath: /mongo-key
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      containers:
+      - name: mongo
+        image: mongo:8
+        imagePullPolicy: IfNotPresent
+        resources:
+          requests:
+            cpu: 200m
+            memory: 384Mi
+          limits:
+            cpu: 750m
+            memory: 768Mi
+        args:
+        - mongod
+        - --bind_ip_all
+        - --replSet
+        - catalog
+        - --keyFile
+        - /mongo-key/keyfile
+        - --wiredTigerCacheSizeGB
+        - '0.25'
+        env:
+        - name: MONGO_INITDB_ROOT_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: catalog-secrets
+              key: MONGO_INITDB_ROOT_USERNAME
+        - name: MONGO_INITDB_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: catalog-secrets
+              key: MONGO_INITDB_ROOT_PASSWORD
+        - name: HOME
+          value: /tmp
+        ports:
+        - name: mongo
+          containerPort: 27017
+          protocol: TCP
+        startupProbe:
+          tcpSocket:
+            port: mongo
+          periodSeconds: 5
+          failureThreshold: 60
+        livenessProbe:
+          tcpSocket:
+            port: mongo
+          periodSeconds: 10
+        readinessProbe:
+          exec:
+            command:
+            - mongosh
+            - --quiet
+            - --norc
+            - mongodb://127.0.0.1:27017/?directConnection=true&serverSelectionTimeoutMS=3000
+            - --eval
+            - 'const h = db.hello(); quit(h.setName === "catalog" && (h.isWritablePrimary || h.secondary) ? 0 : 1)'
+          # Local hello probes took over 12s end to end in dev.
+          periodSeconds: 30
+          timeoutSeconds: 20
+          failureThreshold: 2
+        volumeMounts:
+        - name: data
+          mountPath: /data/db
+        - name: replica-key
+          mountPath: /mongo-key
+          readOnly: true
+        - name: configdb
+          mountPath: /data/configdb
+        - name: tmp
+          mountPath: /tmp
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+      volumes:
+      - name: credentials
+        secret:
+          secretName: catalog-secrets
+          items:
+          - key: MONGO_REPLICA_KEY
+            path: MONGO_REPLICA_KEY
+      - name: replica-key
+        emptyDir:
+          medium: Memory
+      - name: configdb
+        emptyDir:
+          sizeLimit: 64Mi
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi
+      serviceAccountName: catalog-workload
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+  serviceName: mongo-peers
+  podManagementPolicy: Parallel
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 2Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mongo-init
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mongo-init
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      containers:
+      - name: configure
+        image: mongo:8
+        imagePullPolicy: IfNotPresent
+        resources:
+          requests:
+            cpu: 25m
+            memory: 96Mi
+          limits:
+            cpu: 300m
+            memory: 256Mi
+        command:
+        - sh
+        - -ec
+        - |
+          first=${MONGO_HOSTS%%,*}
+          mongo() {
+            mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin "$@"
+          }
+          until mongo "mongodb://$first/admin?directConnection=true&serverSelectionTimeoutMS=3000" --eval '
+            try { rs.status() } catch (error) {
+              if (error.code !== 94) throw error;
+              rs.initiate({
+                _id: process.env.MONGO_REPLICA_SET,
+                members: process.env.MONGO_HOSTS.split(",").map((host, id) => ({ _id: id, host }))
+              });
+            }
+          '; do sleep 5; done
+          until mongo "mongodb://$MONGO_HOSTS/admin?replicaSet=$MONGO_REPLICA_SET&serverSelectionTimeoutMS=5000" --eval '
+                      const database = db.getSiblingDB(process.env.MONGO_DB);
+            if (!database.getRole("catalogReviewWriter")) {
+              database.createRole({
+                role: "catalogReviewWriter",
+                privileges: [{ resource: { db: database.getName(), collection: "product_reviews" },
+                  actions: ["find", "insert", "update"] }],
+                roles: []
+              });
+            }
+            if (!db.getUser(process.env.MONGO_READ_USER)) {
+              db.createUser({ user: process.env.MONGO_READ_USER, pwd: process.env.MONGO_READ_PASSWORD,
+                roles: [{ role: "read", db: database.getName() }] });
+            }
+            if (!db.getUser(process.env.MONGO_WRITE_USER)) {
+              db.createUser({ user: process.env.MONGO_WRITE_USER, pwd: process.env.MONGO_WRITE_PASSWORD,
+                roles: [{ role: "catalogReviewWriter", db: database.getName() }] });
+            }
+            if (!db.getUser(process.env.MONGO_USER)) {
+              db.createUser({
+                user: process.env.MONGO_USER,
+                pwd: process.env.MONGO_PASSWORD,
+                roles: [{ role: "readWrite", db: process.env.MONGO_DB }]
+              });
+            }
+          '; do sleep 5; done
+        env:
+        - name: MONGO_INITDB_ROOT_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: catalog-secrets
+              key: MONGO_INITDB_ROOT_USERNAME
+        - name: MONGO_INITDB_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: catalog-secrets
+              key: MONGO_INITDB_ROOT_PASSWORD
+        - name: MONGO_HOSTS
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: MONGO_HOSTS
+        - name: MONGO_REPLICA_SET
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: MONGO_REPLICA_SET
+        - name: MONGO_USER
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: MONGO_USER
+        - name: MONGO_DB
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: MONGO_DB
+        - name: MONGO_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: catalog-secrets
+              key: MONGO_PASSWORD
+        - name: HOME
+          value: /tmp
+        - name: MONGO_READ_USER
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: MONGO_READ_USER
+        - name: MONGO_WRITE_USER
+          valueFrom:
+            configMapKeyRef:
+              name: catalog-config
+              key: MONGO_WRITE_USER
+        - name: MONGO_READ_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: catalog-secrets
+              key: MONGO_READ_PASSWORD
+        - name: MONGO_WRITE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: catalog-secrets
+              key: MONGO_WRITE_PASSWORD
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      serviceAccountName: catalog-workload
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 64Mi

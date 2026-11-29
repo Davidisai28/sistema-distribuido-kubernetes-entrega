@@ -1,0 +1,232 @@
+{
+  "uid": "parcial3-red",
+  "title": "Catalog Web, API and worker",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "HTTP requests / second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (k8s_namespace_name, route) (rate(catalog_http_requests[5m]))",
+          "legendFormat": "{{k8s_namespace_name}} {{route}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "HTTP 5xx ratio",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "parcial3:api_availability_error_ratio:5m",
+          "legendFormat": "{{k8s_namespace_name}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "HTTP p95 (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, k8s_namespace_name) (rate(catalog_http_duration_bucket[5m])))",
+          "legendFormat": "{{k8s_namespace_name}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Cache hit ratio",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (k8s_namespace_name) (rate(catalog_cache_reads{result=\"hit\"}[5m])) / sum by (k8s_namespace_name) (rate(catalog_cache_reads[5m]))",
+          "legendFormat": "{{k8s_namespace_name}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Worker deliveries / second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (k8s_namespace_name, queue, outcome) (rate(catalog_worker_messages[5m]))",
+          "legendFormat": "{{k8s_namespace_name}} {{queue}} {{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Worker p95 (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, k8s_namespace_name, queue) (rate(catalog_worker_duration_bucket[5m])))",
+          "legendFormat": "{{k8s_namespace_name}} {{queue}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Web and browser requests / second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_name, k8s_namespace_name) (rate(catalog_edge_calls[5m]))",
+          "legendFormat": "{{k8s_namespace_name}} {{service_name}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Web and browser error ratio",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum by (service_name, k8s_namespace_name) (rate(catalog_edge_calls{status_code=\"STATUS_CODE_ERROR\"}[5m]))) or (0 * (sum by (service_name, k8s_namespace_name) (rate(catalog_edge_calls[5m]))))) / (sum by (service_name, k8s_namespace_name) (rate(catalog_edge_calls[5m])))",
+          "legendFormat": "{{k8s_namespace_name}} {{service_name}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Web and browser p95 (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, service_name, k8s_namespace_name) (rate(catalog_edge_duration_bucket[5m])))",
+          "legendFormat": "{{k8s_namespace_name}} {{service_name}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Worker unsuccessful delivery ratio",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((sum by (k8s_namespace_name, queue) (rate(catalog_worker_messages{outcome!=\"ack\"}[5m]))) or (0 * (sum by (k8s_namespace_name, queue) (rate(catalog_worker_messages[5m]))))) / (sum by (k8s_namespace_name, queue) (rate(catalog_worker_messages[5m])))",
+          "legendFormat": "{{k8s_namespace_name}} {{queue}}"
+        }
+      ]
+    }
+  ]
+}

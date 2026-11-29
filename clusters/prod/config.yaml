@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: catalog-config
+data:
+  MONGO_HOSTS: mongo-0.mongo-peers:27017,mongo-1.mongo-peers:27017,mongo-2.mongo-peers:27017
+  GALERA_PEERS: galera-0.galera-peers,galera-1.galera-peers,galera-2.galera-peers
+  GALERA_SINGLE_NODE: 'no'
+  GALERA_EXPECTED_MEMBERS: "3"

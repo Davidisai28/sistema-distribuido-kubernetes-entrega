@@ -1,0 +1,5 @@
+apiVersion: v2
+name: parcial3-observability
+description: Local OpenTelemetry and Grafana LGTM for Parcial 3
+type: application
+version: 0.1.0

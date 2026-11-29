@@ -1,0 +1,51 @@
+# Optional one-shot audit for a prepared, isolated K3s server.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: parcial3-kube-bench
+  namespace: security-monitoring
+spec:
+  ttlSecondsAfterFinished: 86400
+  activeDeadlineSeconds: 180
+  backoffLimit: 0
+  template:
+    spec:
+      automountServiceAccountToken: false
+      hostPID: true
+      restartPolicy: Never
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: Exists
+      tolerations:
+      - {key: node-role.kubernetes.io/control-plane, operator: Exists}
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: kube-bench
+        image: aquasec/kube-bench:v0.16.0
+        args: [run, --benchmark, k3s-cis-1.9, --json]
+        securityContext:
+          runAsUser: 0
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+            add: [DAC_OVERRIDE]
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {cpu: 200m, memory: 128Mi}
+        volumeMounts:
+        - {name: k3s-config, mountPath: /etc/rancher/k3s, readOnly: true}
+        - {name: k3s-data, mountPath: /var/lib/rancher/k3s, readOnly: true}
+        - {name: cni, mountPath: /var/lib/cni/networks, readOnly: true}
+      volumes:
+      - name: k3s-config
+        hostPath: {path: /etc/rancher/k3s, type: Directory}
+      - name: k3s-data
+        hostPath: {path: /var/lib/rancher/k3s, type: Directory}
+      - name: cni
+        hostPath: {path: /var/lib/cni/networks, type: Directory}

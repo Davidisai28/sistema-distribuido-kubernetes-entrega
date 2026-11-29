@@ -1,0 +1,2 @@
+user default on #${REDIS_NODE_PASSWORD_SHA256} ~* &* +@all
+user catalog on #${REDIS_APP_PASSWORD_SHA256} ~store:products:cheapest ~store:products:cheapest:refresh +get +set +del +exists +ping +hello +client|setinfo

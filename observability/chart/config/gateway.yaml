@@ -1,0 +1,101 @@
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  prometheus:
+    config:
+      global:
+        scrape_interval: 30s
+      scrape_configs:
+      - job_name: parcial3-rabbitmq
+        metrics_path: /metrics/detailed
+        params:
+          family: [queue_coarse_metrics, queue_delivery_metrics]
+        kubernetes_sd_configs:
+        - role: endpoints
+          namespaces:
+            names: [parcial3-dev, parcial3-prod]
+        relabel_configs:
+        - source_labels: [__meta_kubernetes_service_name, __meta_kubernetes_endpoint_ready, __address__]
+          regex: rabbitmq;true;.*:15692
+          action: keep
+        - source_labels: [__meta_kubernetes_namespace]
+          target_label: namespace
+connectors:
+  spanmetrics/edge:
+    namespace: catalog.edge
+    exclude_dimensions: [span.name, span.kind]
+    resource_metrics_key_attributes: [service.name, k8s.namespace.name, k8s.pod.uid]
+    histogram:
+      unit: s
+      explicit:
+        buckets: [10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s]
+    metrics_flush_interval: 15s
+processors:
+  filter/edge:
+    error_mode: ignore
+    traces:
+      span:
+      - '(resource.attributes["service.name"] != "catalog-web" or kind != SPAN_KIND_SERVER) and (resource.attributes["service.name"] != "catalog-browser" or kind != SPAN_KIND_CLIENT)'
+  transform/edge:
+    error_mode: ignore
+    trace_statements:
+    - context: span
+      statements:
+      - set(status.code, STATUS_CODE_ERROR) where attributes["http.status_code"] != nil and attributes["http.status_code"] >= 500
+      - set(status.code, STATUS_CODE_ERROR) where attributes["http.response.status_code"] != nil and attributes["http.response.status_code"] >= 500
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 245
+    spike_limit_mib: 50
+  batch:
+    timeout: 2s
+    send_batch_size: 256
+  transform/metrics:
+    error_mode: ignore
+    metric_statements:
+    - context: datapoint
+      statements:
+      - set(attributes["k8s.namespace.name"], resource.attributes["k8s.namespace.name"]) where resource.attributes["k8s.namespace.name"] != nil
+      - set(attributes["k8s.node.name"], resource.attributes["k8s.node.name"]) where resource.attributes["k8s.node.name"] != nil
+      - set(attributes["k8s.pod.name"], resource.attributes["k8s.pod.name"]) where resource.attributes["k8s.pod.name"] != nil
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+    sending_queue:
+      queue_size: 64
+  otlphttp/mimir:
+    endpoint: http://mimir:9009/otlp
+    sending_queue:
+      queue_size: 64
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+    sending_queue:
+      queue_size: 64
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp/tempo]
+    traces/edge-metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/edge, transform/edge]
+      exporters: [spanmetrics/edge]
+    metrics:
+      receivers: [otlp, prometheus, spanmetrics/edge]
+      processors: [memory_limiter, transform/metrics, batch]
+      exporters: [otlphttp/mimir]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/loki]

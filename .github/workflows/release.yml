@@ -1,0 +1,103 @@
+name: Publicación de imágenes
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == format('{0}/.github/workflows/ci.yml@refs/heads/main', github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install Trivy and Cosign
+        run: |
+          for tool in trivy cosign; do
+            bash .github/scripts/install-tool.sh "$tool" "$RUNNER_TEMP/ci-bin"
+          done
+          echo "$RUNNER_TEMP/ci-bin" >> "$GITHUB_PATH"
+      - name: Build and scan every image before publication
+        run: |
+          for component in web api worker; do
+            bash .github/scripts/image.sh "$component" "$RUNNER_TEMP/release/$component"
+          done
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publish, sign and attest by digest
+        run: |
+          identity="https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/heads/main"
+          verify_flags=(--certificate-identity "$identity"
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com)
+          for component in web api worker; do
+            output="$RUNNER_TEMP/release/$component"
+            image=$(jq -er '.image' "$output/image.json")
+            docker push "$image" | tee "$output/push.log"
+            digest=$(awk '$2 == "digest:" { print $3 }' "$output/push.log")
+            if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+              echo "Could not identify published digest for $component" >&2
+              exit 1
+            fi
+            reference="${image%:*}@$digest"
+            cosign sign --yes "$reference"
+            cosign attest --yes --type cyclonedx --predicate "$output/sbom.cdx.json" "$reference"
+            cosign verify "${verify_flags[@]}" "$reference" > "$output/signature-verification.json"
+            cosign verify-attestation --type cyclonedx "${verify_flags[@]}" "$reference" \
+              > "$output/sbom-verification.jsonl"
+            jq --arg reference "$reference" --arg digest "$digest" \
+              '. + {reference: $reference, kustomizeImage: (.kustomizeImage | del(.newTag) + {digest: $digest})}' \
+              "$output/image.json" > "$output/release.json"
+          done
+      - name: Upload release reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ github.sha }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: ignore
+          retention-days: 5
+
+  promote:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-${{ github.sha }}
+          path: ${{ runner.temp }}/verified-release
+      - name: Prepare promotion commit
+        run: |
+          set -euo pipefail
+          bash .github/scripts/install-tool.sh kustomize "$RUNNER_TEMP/ci-bin"
+          export PATH="$RUNNER_TEMP/ci-bin:$PATH"
+          bash .github/scripts/promote-catalog-images.sh "$RUNNER_TEMP/verified-release" clusters/prod "$GITHUB_REPOSITORY_OWNER" "$GITHUB_SHA"
+          kustomize build clusters/prod >/dev/null
+          if git diff --quiet -- clusters/prod/kustomization.yaml; then
+            exit 0
+          fi
+          branch="promotion/catalog-$GITHUB_SHA"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "Promotion branch already exists: $branch"
+            exit 0
+          fi
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+            commit -m "Promote verified catalog images from $GITHUB_SHA" -- clusters/prod/kustomization.yaml
+          git push origin "HEAD:refs/heads/$branch"
+          echo "Promotion branch: $branch" >> "$GITHUB_STEP_SUMMARY"

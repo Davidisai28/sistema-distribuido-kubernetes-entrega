@@ -1,0 +1,239 @@
+{
+  "uid": "parcial3-platform",
+  "title": "Catalog data and Kubernetes",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Galera cluster members",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (k8s_namespace_name) (catalog_galera_members)",
+          "legendFormat": "{{k8s_namespace_name}} observed"
+        },
+        {
+          "refId": "B",
+          "expr": "max by (k8s_namespace_name) (catalog_galera_members_expected)",
+          "legendFormat": "{{k8s_namespace_name}} expected"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Galera readiness",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "min by (k8s_namespace_name) (catalog_galera_ready)",
+          "legendFormat": "{{k8s_namespace_name}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "RabbitMQ queue depth",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (namespace, vhost, queue) (rabbitmq_detailed_queue_messages{queue=~\"reviews[.]created|catalog[.]events|.*[.]dlq\"})",
+          "legendFormat": "{{namespace}} / {{vhost}} / {{queue}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "RabbitMQ unacked",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (namespace, vhost, queue) (rabbitmq_detailed_queue_messages_unacked)",
+          "legendFormat": "{{namespace}} / {{vhost}} / {{queue}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Node CPU (cores)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (k8s_node_name) (k8s_node_cpu_usage)",
+          "legendFormat": "{{k8s_node_name}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Node memory utilization",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (k8s_node_name) (k8s_node_memory_usage / (k8s_node_memory_usage + k8s_node_memory_available))",
+          "legendFormat": "{{k8s_node_name}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Pod CPU share of node capacity",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (k8s_namespace_name, k8s_pod_name) (k8s_pod_cpu_node_utilization{k8s_namespace_name=~\"parcial3-.*\"})",
+          "legendFormat": "{{k8s_pod_name}}"
+        }
+      ],
+      "description": "Pod usage divided by the capacity of its node. This panel identifies which pods contribute to node pressure."
+    },
+    {
+      "id": 8,
+      "title": "Pod memory share of node capacity",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (k8s_namespace_name, k8s_pod_name) (k8s_pod_memory_node_utilization{k8s_namespace_name=~\"parcial3-.*\"})",
+          "legendFormat": "{{k8s_pod_name}}"
+        }
+      ],
+      "description": "Pod usage divided by the capacity of its node. This panel identifies which pods contribute to node pressure."
+    },
+    {
+      "id": 9,
+      "title": "RabbitMQ ACK/s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (namespace, vhost, queue) (rate(rabbitmq_detailed_queue_messages_acked_total{queue=~\"reviews[.]created|catalog[.]events\"}[5m]))",
+          "legendFormat": "{{namespace}} / {{vhost}} / {{queue}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "RabbitMQ DLQ ready",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "parcial3:rabbitmq_ready_messages{queue=~\"reviews[.]dlq|catalog[.]dlq\"}",
+          "legendFormat": "{{namespace}} / {{vhost}} / {{queue}}"
+        }
+      ]
+    }
+  ]
+}

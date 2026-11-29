@@ -1,0 +1,72 @@
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: MariaDB
+metadata:
+  name: catalog-galera
+spec:
+  image: mariadb:11.4.8
+  rootPasswordSecretKeyRef: {name: catalog-galera-credentials, key: root-password}
+  replicas: 3
+  galera:
+    enabled: true
+  podMetadata:
+    labels:
+      app.kubernetes.io/name: catalog-galera
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+      - topologyKey: kubernetes.io/hostname
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: catalog-galera
+  podDisruptionBudget:
+    minAvailable: 2
+  storage:
+    size: 2Gi
+    storageClassName: parcial3-replicated
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "1", memory: 1Gi}
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Database
+metadata:
+  name: catalog
+spec:
+  mariaDbRef: {name: catalog-galera}
+  cleanupPolicy: Skip
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: catalog-reader
+spec:
+  name: catalog_reader
+  mariaDbRef: {name: catalog-galera}
+  passwordSecretKeyRef: {name: catalog-galera-credentials, key: reader-password}
+  host: "%"
+  maxUserConnections: 40
+  cleanupPolicy: Skip
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: Grant
+metadata:
+  name: catalog-reader
+spec:
+  mariaDbRef: {name: catalog-galera}
+  username: catalog_reader
+  host: "%"
+  privileges: [SELECT]
+  database: catalog
+  table: "*"
+  cleanupPolicy: Skip
+---
+apiVersion: k8s.mariadb.com/v1alpha1
+kind: User
+metadata:
+  name: proxysql-monitor
+spec:
+  name: proxysql_monitor
+  mariaDbRef: {name: catalog-galera}
+  passwordSecretKeyRef: {name: catalog-galera-credentials, key: monitor-password}
+  host: "%"
+  cleanupPolicy: Skip

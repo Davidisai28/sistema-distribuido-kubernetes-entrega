@@ -1,0 +1,51 @@
+otel_exporter {
+    endpoint ${OTEL_GRPC_UPSTREAM};
+    batch_size 128;
+}
+otel_service_name catalog-web;
+limit_req_zone $binary_remote_addr zone=browser_telemetry:1m rate=5r/s;
+log_format catalog_json escape=json
+    '{"method":"$request_method","status":$status,"duration_s":$request_time,"trace_id":"$otel_trace_id"}';
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    access_log /dev/stdout catalog_json;
+
+    otel_trace ${OTEL_NGINX_TRACE};
+    otel_trace_context propagate;
+
+    location = /healthz {
+        otel_trace off;
+        access_log off;
+        return 200;
+    }
+
+    location /api/ {
+        proxy_pass http://${API_UPSTREAM}/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Presentation-LB $http_x_presentation_lb;
+        proxy_set_header X-Web-Node $hostname;
+    }
+
+    location = /otlp/v1/traces {
+        otel_trace off;
+        limit_except POST { deny all; }
+        limit_req zone=browser_telemetry burst=8 nodelay;
+        client_max_body_size 128k;
+        resolver ${OTEL_RESOLVERS} valid=30s;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 5s;
+        set $browser_otlp http://${OTEL_HTTP_UPSTREAM};
+        proxy_pass $browser_otlp/v1/traces;
+        proxy_set_header Cookie "";
+        proxy_set_header Authorization "";
+    }
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

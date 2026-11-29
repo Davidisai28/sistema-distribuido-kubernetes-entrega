@@ -1,0 +1,132 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: parcial3-prod
+resources:
+- namespace.yaml
+- ../base
+- autoscaling.yaml
+- disruption-budgets.yaml
+images:
+- name: parcial3-catalog-api
+  newName: ghcr.io/davidisai28/parcial3-catalog-api
+  digest: sha256:755d56197ea026f287fc53d2fcc887eff2e1555ee55da705722f6264dfcc7f3d
+- name: parcial3-catalog-web
+  newName: ghcr.io/davidisai28/parcial3-catalog-web
+  digest: sha256:6f9cbc950871d1d9279a95a299a9adb6f2624a03f522f99f275db38502d65149
+- name: parcial3-catalog-worker
+  newName: ghcr.io/davidisai28/parcial3-catalog-worker
+  digest: sha256:3b8b9f7cff3a7170802fb92cdc40b04973993258c4046b0a5c2ab05da5b74901
+replicas:
+- name: galera
+  count: 3
+- name: mongo
+  count: 3
+- name: redis
+  count: 2
+- name: worker
+  count: 2
+patches:
+- patch: |-
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: catalog-workload
+    imagePullSecrets:
+    - name: catalog-ghcr
+- path: rabbitmq.yaml
+- path: config.yaml
+- path: ingress.yaml
+- target:
+    kind: StatefulSet
+    name: galera
+  patch: |
+    - op: add
+      path: /spec/volumeClaimTemplates/0/spec/storageClassName
+      value: parcial3-replicated
+    - op: add
+      path: /spec/template/spec/topologySpreadConstraints
+      value:
+      - maxSkew: 1
+        minDomains: 3
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: galera
+- target:
+    kind: StatefulSet
+    name: mongo
+  patch: |
+    - op: add
+      path: /spec/volumeClaimTemplates/0/spec/storageClassName
+      value: parcial3-replicated
+    - op: add
+      path: /spec/template/spec/topologySpreadConstraints
+      value:
+      - maxSkew: 1
+        minDomains: 3
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: mongo
+- target:
+    kind: StatefulSet
+    name: redis
+  patch: |
+    - op: add
+      path: /spec/volumeClaimTemplates/0/spec/storageClassName
+      value: parcial3-replicated
+    - op: add
+      path: /spec/template/spec/topologySpreadConstraints
+      value:
+      - maxSkew: 1
+        minDomains: 2
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: redis
+- target:
+    kind: Deployment
+    name: api
+  patch: |
+    - op: remove
+      path: /spec/replicas
+    - op: add
+      path: /spec/template/spec/topologySpreadConstraints
+      value:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: api
+- target:
+    kind: Deployment
+    name: web
+  patch: |
+    - op: remove
+      path: /spec/replicas
+    - op: add
+      path: /spec/template/spec/topologySpreadConstraints
+      value:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: web
+- target:
+    kind: Deployment
+    name: worker
+  patch: |
+    - op: add
+      path: /spec/template/spec/topologySpreadConstraints
+      value:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: worker

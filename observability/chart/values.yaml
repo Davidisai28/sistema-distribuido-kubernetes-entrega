@@ -1,0 +1,36 @@
+# Use a separate release and backend data for any unrelated environment.
+collectorImage: otel/opentelemetry-collector-contrib:0.140.1
+grafanaAdminSecret: grafana-admin
+components:
+  grafana:
+    enabled: true
+    image: grafana/grafana:12.2.1
+    port: 3000
+    readyPath: /api/health
+    uid: 472
+    storage: 1Gi
+    memory: 320Mi
+  loki:
+    enabled: true
+    image: grafana/loki:3.5.7
+    port: 3100
+    readyPath: /ready
+    uid: 10001
+    storage: 2Gi
+    memory: 512Mi
+  tempo:
+    enabled: true
+    image: grafana/tempo:2.9.0
+    port: 3200
+    readyPath: /ready
+    uid: 10001
+    storage: 2Gi
+    memory: 384Mi
+  mimir:
+    enabled: true
+    image: grafana/mimir:2.17.0
+    port: 9009
+    readyPath: /ready
+    uid: 10001
+    storage: 2Gi
+    memory: 640Mi

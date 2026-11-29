@@ -1,0 +1,138 @@
+name: Verificación de firmas y SBOM en GHCR
+run-name: Verificación de firmas y SBOM en GHCR · ejecución ${{ github.run_number }}
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Verify release digests in GHCR
+        env:
+          GHCR_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/ghcr-verification-evidence"
+          mkdir -p "$out"
+          work=$(mktemp -d "$RUNNER_TEMP/ghcr-verification.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          export DOCKER_CONFIG="$work/docker" XDG_CACHE_HOME="$work/cache"
+          mkdir -p "$DOCKER_CONFIG" "$XDG_CACHE_HOME" "$work/bin"
+          export PATH="$work/bin:$PATH"
+          identity='https://github.com/Davidisai28/sistema-distribuido-kubernetes/.github/workflows/release.yml@refs/heads/main'
+          issuer='https://token.actions.githubusercontent.com'
+          printf 'source_run=45746282516\n' > "$out/context.txt"
+          printf 'verification_run=%s\nverification_commit=%s\nidentity=%s\nissuer=%s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_SHA" "$identity" "$issuer" >> "$out/context.txt"
+          cat > "$out/digests.tsv" <<'REFS'
+          web ghcr.io/davidisai28/parcial3-catalog-web@sha256:6f9cbc950871d1d9279a95a299a9adb6f2624a03f522f99f275db38502d65149
+          api ghcr.io/davidisai28/parcial3-catalog-api@sha256:755d56197ea026f287fc53d2fcc887eff2e1555ee55da705722f6264dfcc7f3d
+          worker ghcr.io/davidisai28/parcial3-catalog-worker@sha256:3b8b9f7cff3a7170802fb92cdc40b04973993258c4046b0a5c2ab05da5b74901
+          REFS
+          python3 -B - "$out/digests.tsv" <<'PY' | tee "$out/package-access.log"
+          import base64, json, os, sys, urllib.error, urllib.parse, urllib.request
+          from pathlib import Path
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *_args, **_kwargs):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect())
+          auth = base64.b64encode(f'{os.environ["GITHUB_ACTOR"]}:{os.environ["GHCR_READ_TOKEN"]}'.encode()).decode()
+          denied = False
+          failed = False
+          for line in Path(sys.argv[1]).read_text().splitlines():
+              component, reference = line.split()
+              repo, digest = reference.removeprefix("ghcr.io/").split("@")
+              query = urllib.parse.urlencode({"service": "ghcr.io", "scope": f"repository:{repo}:pull"})
+              try:
+                  request = urllib.request.Request(f"https://ghcr.io/token?{query}", headers={"Authorization": f"Basic {auth}"})
+                  with opener.open(request, timeout=12) as response:
+                      data = json.load(response)
+                  token = data.get("token") or data["access_token"]
+                  request = urllib.request.Request(
+                      f"https://ghcr.io/v2/{repo}/manifests/{digest}", method="HEAD",
+                      headers={"Authorization": f"Bearer {token}", "Accept": ", ".join((
+                          "application/vnd.oci.image.index.v1+json",
+                          "application/vnd.oci.image.manifest.v1+json",
+                          "application/vnd.docker.distribution.manifest.list.v2+json",
+                          "application/vnd.docker.distribution.manifest.v2+json",
+                      ))},
+                  )
+                  with opener.open(request, timeout=12) as response:
+                      if response.headers.get("Docker-Content-Digest") != digest:
+                          raise ValueError("GHCR did not return the expected digest")
+                  print(f"{component}: pull access confirmed for {digest}")
+              except urllib.error.HTTPError as error:
+                  print(f"{component}: GHCR returned HTTP {error.code}")
+                  denied |= error.code in (401, 403, 404)
+                  failed = True
+              except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
+                  print(f"{component}: registry unavailable or digest not confirmed")
+                  failed = True
+          if denied:
+              print("Check each package: Package settings → Manage Actions access → add this repository with Read access.")
+              print("For HTTP 404, also confirm the exact digest exists. Package visibility was not changed.")
+          if failed:
+              sys.exit(1)
+          PY
+
+          cat > "$work/bin/docker-credential-ghcr-read" <<'SH'
+          #!/bin/sh
+          set -eu
+          test "$#" = 1 && test "$1" = get
+          case "$(cat)" in ghcr.io|https://ghcr.io|https://ghcr.io/v1/) ;; *) exit 1;; esac
+          exec python3 -B -c 'import json, os; print(json.dumps({"Username": os.environ["GITHUB_ACTOR"], "Secret": os.environ["GHCR_READ_TOKEN"], "ServerURL": "ghcr.io"}))'
+          SH
+          chmod 700 "$work/bin/docker-credential-ghcr-read"
+          printf '%s\n' '{"credHelpers":{"ghcr.io":"ghcr-read"}}' > "$DOCKER_CONFIG/config.json"
+          bash .github/scripts/install-tool.sh cosign "$work/bin"
+          cosign version > "$out/cosign-version.txt"
+          sha256sum "$work/bin/cosign" >> "$out/cosign-version.txt"
+          flags=(--certificate-identity "$identity" --certificate-oidc-issuer "$issuer")
+          failed=0
+          while read -r component ref; do
+            digest=${ref##*@}
+            if timeout 50 cosign verify "${flags[@]}" "$ref" > "$out/$component.signature.json" 2> "$out/$component.signature.log" &&
+                jq -e --arg digest "$digest" 'length > 0 and all(.[]; .critical.image["docker-manifest-digest"] == $digest)' \
+                  "$out/$component.signature.json" >/dev/null; then
+              printf '%s signature PASS %s\n' "$component" "$digest" | tee -a "$out/results.txt"
+            else
+              printf '%s signature FAIL %s\n' "$component" "$digest" | tee -a "$out/results.txt"
+              failed=1
+            fi
+            if timeout 50 cosign verify-attestation --type cyclonedx "${flags[@]}" "$ref" \
+                > "$out/$component.attestation.jsonl" 2> "$out/$component.attestation.log" &&
+                jq -se --arg digest "${digest#sha256:}" '
+                  [ .[] | (.payload | @base64d | fromjson)
+                    | select(any(.subject[]; .digest.sha256 == $digest))
+                    | select(.predicate.bomFormat == "CycloneDX" and (.predicate.specVersion | type) == "string")
+                    | .predicate ]
+                  | select(length > 0) | first
+                ' "$out/$component.attestation.jsonl" > "$out/$component.sbom.cdx.json"; then
+              printf '%s CycloneDX SBOM PASS %s\n' "$component" "$digest" | tee -a "$out/results.txt"
+            else
+              printf '%s CycloneDX SBOM FAIL %s\n' "$component" "$digest" | tee -a "$out/results.txt"
+              failed=1
+            fi
+          done < "$out/digests.tsv"
+          (cd "$out" && sha256sum ./* > "$work/SHA256SUMS")
+          cp "$work/SHA256SUMS" "$out/SHA256SUMS"
+          exit "$failed"
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ghcr-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ghcr-verification-evidence/
+          retention-days: 14
+          if-no-files-found: error

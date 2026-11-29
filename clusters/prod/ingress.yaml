@@ -1,0 +1,78 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: catalog
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: 'true'
+    traefik.ingress.kubernetes.io/router.priority: '100'
+    traefik.ingress.kubernetes.io/router.middlewares: parcial3-prod-catalog-rate@kubernetescrd,parcial3-prod-catalog-auth@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+  - secretName: catalog-tls
+    hosts:
+    - catalog.parcial3.test
+  rules:
+  - host: catalog.parcial3.test
+    http:
+      paths:
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: web
+            port:
+              name: http
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: web
+            port:
+              name: http
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: catalog-tls
+spec:
+  secretName: catalog-tls
+  dnsNames:
+  - catalog.parcial3.test
+  issuerRef:
+    kind: Issuer
+    name: catalog-ca
+  duration: 2160h
+  renewBefore: 360h
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: catalog-health
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: 'true'
+    traefik.ingress.kubernetes.io/router.priority: '200'
+    traefik.ingress.kubernetes.io/router.middlewares: parcial3-prod-catalog-rate@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+  - secretName: catalog-tls
+    hosts:
+    - catalog.parcial3.test
+  rules:
+  - host: catalog.parcial3.test
+    http:
+      paths:
+      - path: /api/readyz
+        pathType: Exact
+        backend:
+          service:
+            name: web
+            port:
+              name: http

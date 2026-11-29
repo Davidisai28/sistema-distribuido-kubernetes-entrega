@@ -1,0 +1,34 @@
+name: Laboratorio de escalado automático y disponibilidad de pods
+run-name: Laboratorio de escalado automático y disponibilidad de pods · ejecución ${{ github.run_number }}
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      LAB_NAME: p3-hpa-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Verify runner capacity
+        id: preflight
+        run: bash .github/scripts/hpa-pdb-lab.sh preflight
+      - name: Test scaling and dry-run eviction
+        if: steps.preflight.outputs.eligible == 'true'
+        timeout-minutes: 12
+        run: bash .github/scripts/hpa-pdb-lab.sh run
+      - name: Ensure lab is removed
+        if: always()
+        run: bash .github/scripts/hpa-pdb-lab.sh cleanup
+      - name: Upload lab evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hpa-pdb-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/parcial3-hpa-pdb/evidence/
+          if-no-files-found: error
+          retention-days: 7

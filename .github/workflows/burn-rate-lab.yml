@@ -1,0 +1,31 @@
+name: Laboratorio de alertas de consumo del presupuesto de error
+run-name: Laboratorio de alertas de consumo del presupuesto de error · ejecución ${{ github.run_number }}
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      LAB_NAME: p3-burn-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Test Prometheus and Alertmanager
+        timeout-minutes: 9
+        run: python3 -B .github/scripts/burn-rate-lab.py run
+      - name: Remove lab containers
+        if: always()
+        timeout-minutes: 1
+        run: python3 -B .github/scripts/burn-rate-lab.py cleanup
+      - name: Upload lab evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: burn-rate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/parcial3-burn-rate/evidence/
+          retention-days: 7
+          if-no-files-found: error

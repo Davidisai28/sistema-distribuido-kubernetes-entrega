@@ -1,0 +1,33 @@
+groups:
+- name: parcial3-rabbitmq
+  rules:
+  - record: parcial3:rabbitmq_ready_messages
+    expr: max by (namespace, vhost, queue) (rabbitmq_detailed_queue_messages_ready)
+  - alert: RabbitMQQueueDepthHigh
+    expr: parcial3:rabbitmq_ready_messages{queue=~"reviews[.]created|catalog[.]events"} > 100
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Queue {{ $labels.queue }} has more than 100 ready messages"
+  - alert: RabbitMQConsumerLagHigh
+    expr: |
+      parcial3:rabbitmq_ready_messages{queue=~"reviews[.]created|catalog[.]events"}
+      /
+      clamp_min(
+        sum by (namespace, vhost, queue) (rate(rabbitmq_detailed_queue_messages_acked_total[5m]))
+        or on (namespace, vhost, queue) 0 * parcial3:rabbitmq_ready_messages,
+        0.01
+      ) > 120
+    for: 3m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Estimated queue drain time exceeds two minutes for {{ $labels.queue }}"
+  - alert: RabbitMQDeadLetterQueueNotEmpty
+    expr: parcial3:rabbitmq_ready_messages{queue=~"reviews[.]dlq|catalog[.]dlq"} > 0
+    for: 1m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Dead-letter queue {{ $labels.queue }} has messages awaiting investigation"

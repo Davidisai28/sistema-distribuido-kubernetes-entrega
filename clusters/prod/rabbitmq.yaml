@@ -1,0 +1,24 @@
+apiVersion: rabbitmq.com/v1beta1
+kind: RabbitmqCluster
+metadata:
+  name: rabbitmq
+spec:
+  replicas: 3
+  persistence:
+    storageClassName: parcial3-replicated
+    storage: 4Gi
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: rabbitmq
+        topologyKey: kubernetes.io/hostname
+  rabbitmq:
+    additionalConfig: |
+      vm_memory_high_watermark.absolute = 384MiB
+      disk_free_limit.absolute = 1GiB
+      quorum_queue.initial_cluster_size = 3
+      quorum_queue.continuous_membership_reconciliation.enabled = true
+      quorum_queue.continuous_membership_reconciliation.target_group_size = 3
+      quorum_queue.continuous_membership_reconciliation.interval = 60000

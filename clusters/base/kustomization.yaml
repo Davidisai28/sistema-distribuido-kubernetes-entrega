@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- app.yaml
+- network-policy.yaml
+- ingress-security.yaml
+- service-account.yaml
+- galera-privileges.yaml
+- galera.yaml
+- mongo.yaml
+- redis.yaml
+- rabbitmq.yaml
+- rabbitmq-init.yaml
+- rabbitmq-management-policy.yaml
+- worker.yaml
+- catalog-init.yaml
+- ../../database

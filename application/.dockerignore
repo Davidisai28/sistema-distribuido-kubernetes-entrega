@@ -1,0 +1,13 @@
+**
+!package.json
+!package-lock.json
+!index.js
+!init-db.js
+!broker.js
+!clients.js
+!events.js
+!worker/
+!worker/*.js
+!telemetry.js
+!otel-bootstrap.js
+!init-broker.js

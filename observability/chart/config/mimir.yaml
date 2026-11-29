@@ -1,0 +1,54 @@
+target: all,alertmanager
+multitenancy_enabled: false
+server:
+  http_listen_port: 9009
+common:
+  storage:
+    backend: filesystem
+blocks_storage:
+  filesystem:
+    dir: /data/blocks
+  tsdb:
+    dir: /data/tsdb
+  bucket_store:
+    sync_dir: /data/sync
+ingester:
+  ring:
+    replication_factor: 1
+    kvstore:
+      store: inmemory
+store_gateway:
+  sharding_ring:
+    replication_factor: 1
+    kvstore:
+      store: inmemory
+compactor:
+  data_dir: /data/compactor
+limits:
+  compactor_blocks_retention_period: 7d
+ruler:
+  rule_path: /data/ruler
+  alertmanager_url: http://127.0.0.1:9009/alertmanager
+  ring:
+    kvstore:
+      store: inmemory
+ruler_storage:
+  backend: local
+  local:
+    directory: /etc/mimir/rules
+alertmanager:
+  data_dir: /data/alertmanager
+  fallback_config_file: /etc/parcial3/alertmanager.yaml
+  sharding_ring:
+    replication_factor: 1
+    kvstore:
+      store: inmemory
+alertmanager_storage:
+  backend: filesystem
+  filesystem:
+    dir: /data/am-config
+usage_stats:
+  enabled: false
+
+activity_tracker:
+  filepath: /data/metrics-activity.log

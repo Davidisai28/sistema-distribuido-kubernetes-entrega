@@ -1,0 +1,9 @@
+# Install on the dedicated Longhorn cluster before creating parcial3-replicated.
+persistence:
+  defaultClass: false
+defaultSettings:
+  v1DataEngine: true
+  createDefaultDiskLabeledNodes: true
+  allowVolumeCreationWithDegradedAvailability: false
+  replicaSoftAntiAffinity: false
+  nodeDownPodDeletionPolicy: do-nothing

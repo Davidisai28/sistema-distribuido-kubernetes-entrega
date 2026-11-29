@@ -1,0 +1,95 @@
+# Inactive template. Copy into .github/workflows only after GHCR publication is authorized.
+name: Publish signed images
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable SemVer version (major.minor.patch)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    environment: ghcr-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate release version
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo 'Expected a stable SemVer version such as 1.2.3' >&2
+            exit 1
+          fi
+      - name: Install Trivy and Cosign
+        run: |
+          for tool in trivy cosign; do
+            bash .github/scripts/install-tool.sh "$tool" "$RUNNER_TEMP/ci-bin"
+          done
+          echo "$RUNNER_TEMP/ci-bin" >> "$GITHUB_PATH"
+      - name: Build and scan every image before publication
+        run: |
+          for component in web api worker; do
+            bash .github/scripts/image.sh "$component" "$RUNNER_TEMP/release/$component"
+          done
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publish, sign and attest by digest
+        env:
+          WORKFLOW_IDENTITY: ${{ github.workflow_ref }}
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          for component in web api worker; do
+            output="$RUNNER_TEMP/release/$component"
+            image=$(jq -er '.image' "$output/image.json")
+            docker push "$image" | tee "$output/push.log"
+            digest=$(awk '$2 == "digest:" { print $3 }' "$output/push.log")
+            if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+              echo "Could not identify published digest for $component" >&2
+              exit 1
+            fi
+            reference="${image%:*}@$digest"
+            cosign sign --yes "$reference"
+            cosign attest --yes --type cyclonedx --predicate "$output/sbom.cdx.json" "$reference"
+            cosign verify --certificate-identity "https://github.com/$WORKFLOW_IDENTITY" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "$reference"
+            cosign verify-attestation --type cyclonedx \
+              --certificate-identity "https://github.com/$WORKFLOW_IDENTITY" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "$reference"
+            versioned_image="${image%:*}:$RELEASE_VERSION"
+            docker tag "$image" "$versioned_image"
+            docker push "$versioned_image" | tee "$output/push-version.log"
+            if [[ "$(awk '$2 == "digest:" { print $3 }' "$output/push-version.log")" != "$digest" ]]; then
+              echo "Published tags resolved to different digests for $component" >&2
+              exit 1
+            fi
+            jq --arg reference "$reference" --arg digest "$digest" --arg versionedImage "$versioned_image" \
+              '. + {reference: $reference, versionedImage: $versionedImage, kustomizeImage: (.kustomizeImage | del(.newTag) + {digest: $digest})}' \
+              "$output/image.json" > "$output/release.json"
+          done
+      - name: Upload release reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-${{ github.sha }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: ignore
+          retention-days: 5

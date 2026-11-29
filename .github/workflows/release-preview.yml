@@ -1,0 +1,12 @@
+name: Vista previa de construcción y análisis de imágenes
+run-name: Vista previa de construcción y análisis de imágenes · ejecución ${{ github.run_number }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  images:
+    uses: ./.github/workflows/images.yml

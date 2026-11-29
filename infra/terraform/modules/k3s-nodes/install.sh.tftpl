@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+export DEBIAN_FRONTEND=noninteractive
+
+apt-get -o Acquire::Retries=5 update
+apt-get -o Acquire::Retries=5 install -y awscli curl
+
+install -d -m 0700 /etc/rancher/k3s
+server_token=
+for attempt in $(seq 1 60); do
+  if server_token=$(aws ssm get-parameter --region '${region}' --name '${token_parameter}' \
+    --with-decryption --query Parameter.Value --output text) && \
+    [ -n "$server_token" ] && [ "$server_token" != None ]; then
+    break
+  fi
+  server_token=
+  sleep 5
+done
+test -n "$server_token"
+printf '%s\n' "$server_token" > /etc/rancher/k3s/server-token
+unset server_token
+
+cat > /etc/rancher/k3s/config.yaml <<'CONFIG'
+node-name: ${node_name}
+node-ip: ${node_ip}
+tls-san:
+  - ${first_ip}
+token-file: /etc/rancher/k3s/server-token
+write-kubeconfig-mode: "0600"
+secrets-encryption: true
+%{ if bootstrap ~}
+cluster-init: true
+%{ else ~}
+server: https://${first_ip}:6443
+%{ endif ~}
+CONFIG
+
+%{ if !bootstrap ~}
+timeout 900 bash -c 'until curl -ksSf --connect-timeout 3 https://${first_ip}:6443/cacerts > /dev/null; do sleep 5; done'
+%{ endif ~}
+installer=$(mktemp)
+curl --fail --location --retry 5 https://get.k3s.io -o "$installer"
+INSTALL_K3S_VERSION='${version}' INSTALL_K3S_EXEC=server sh "$installer"

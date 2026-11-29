@@ -1,0 +1,13 @@
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages: [RequestReceived]
+rules:
+- level: None
+  nonResourceURLs: [/healthz*, /livez*, /readyz*]
+- level: Metadata
+  resources:
+  - group: ''
+    resources: [secrets, serviceaccounts, pods/exec, pods/portforward]
+  - group: rbac.authorization.k8s.io
+    resources: [roles, rolebindings, clusterroles, clusterrolebindings]
+- level: Metadata

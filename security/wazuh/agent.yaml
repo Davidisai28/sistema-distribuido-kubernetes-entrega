@@ -1,0 +1,87 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wazuh-agent-config
+data:
+  ossec.conf: |
+    <ossec_config>
+      <client>
+        <server><address>wazuh</address><port>1514</port><protocol>tcp</protocol></server>
+        <enrollment>
+          <enabled>yes</enabled>
+          <manager_address>wazuh</manager_address>
+          <authorization_pass_path>etc/authd.pass</authorization_pass_path>
+          <server_ca_path>etc/enrollment-ca.pem</server_ca_path>
+          <agent_name>NODE_NAME</agent_name>
+        </enrollment>
+      </client>
+      <syscheck>
+        <disabled>no</disabled>
+        <frequency>43200</frequency>
+        <directories check_all="yes" report_changes="no">/host/etc/rancher/k3s/config.yaml,/host/etc/rancher/k3s/audit-policy.yaml</directories>
+      </syscheck>
+      <rootcheck><disabled>no</disabled></rootcheck>
+      <wodle name="syscollector">
+        <disabled>no</disabled><interval>1h</interval><scan_on_start>yes</scan_on_start>
+        <os>yes</os><packages>yes</packages><processes>yes</processes>
+      </wodle>
+      <localfile><log_format>json</log_format><location>/node-audit/audit.log</location></localfile>
+      <localfile><log_format>syslog</log_format><location>/node-pods/parcial3-*_*/*/*.log</location></localfile>
+      <active-response><disabled>yes</disabled></active-response>
+    </ossec_config>
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: wazuh-agent
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: wazuh-agent}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: wazuh-agent}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      nodeSelector: {kubernetes.io/os: linux}
+      tolerations:
+      - {key: node-role.kubernetes.io/control-plane, operator: Exists}
+      containers:
+      - name: agent
+        image: parcial3-wazuh-agent:4.14.10
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: NODE_NAME
+          valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+        resources:
+          requests: {cpu: 50m, memory: 96Mi}
+          limits: {cpu: 250m, memory: 256Mi}
+        securityContext:
+          runAsUser: 0
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+            add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID, KILL]
+        volumeMounts:
+        - {name: config, mountPath: /agent-config, readOnly: true}
+        - {name: enrollment, mountPath: /agent-enrollment, readOnly: true}
+        - {name: k3s-config, mountPath: /host/etc/rancher/k3s/config.yaml, readOnly: true}
+        - {name: k3s-audit-policy, mountPath: /host/etc/rancher/k3s/audit-policy.yaml, readOnly: true}
+        - {name: audit, mountPath: /node-audit, readOnly: true}
+        - {name: pods, mountPath: /node-pods, readOnly: true}
+      volumes:
+      - name: config
+        configMap: {name: wazuh-agent-config}
+      - name: enrollment
+        secret:
+          secretName: wazuh-agent-enrollment
+          defaultMode: 256
+      - name: k3s-config
+        hostPath: {path: /etc/rancher/k3s/config.yaml, type: File}
+      - name: k3s-audit-policy
+        hostPath: {path: /etc/rancher/k3s/audit-policy.yaml, type: File}
+      - name: audit
+        hostPath: {path: /var/log/k3s, type: Directory}
+      - name: pods
+        hostPath: {path: /var/log/pods, type: Directory}

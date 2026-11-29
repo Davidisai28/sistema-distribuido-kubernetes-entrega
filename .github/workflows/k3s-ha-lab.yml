@@ -1,0 +1,44 @@
+name: Laboratorio aislado de K3s
+run-name: Laboratorio aislado de K3s · ejecución ${{ github.run_number }}
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: Lab scenario
+        type: choice
+        default: quorum
+        options:
+          - quorum
+          - topology
+          - rabbitmq
+          - cis
+permissions:
+  contents: read
+jobs:
+  quorum:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install AMQP client from application lockfile
+        if: inputs.scenario == 'rabbitmq'
+        run: npm --prefix application ci --ignore-scripts
+      - name: Run selected K3s lab scenario
+        timeout-minutes: 18
+        env:
+          LAB_SCENARIO: ${{ inputs.scenario }}
+        run: bash .github/scripts/k3s-ha-lab.sh run
+      - name: Ensure lab is removed
+        if: always()
+        timeout-minutes: 2
+        run: bash .github/scripts/k3s-ha-lab.sh cleanup
+      - name: Upload lab evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: k3s-ha-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/parcial3-k3s-ha/evidence/
+          if-no-files-found: error
+          retention-days: 7

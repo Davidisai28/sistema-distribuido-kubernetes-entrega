@@ -1,0 +1,14 @@
+**
+!nginx.container.conf.template
+!catalog.js
+!catalog.css
+!site1/
+!site1/index.html
+!site2/
+!site2/index.html
+!site3/
+!site3/index.html
+!package.json
+!package-lock.json
+!telemetry.js
+!otel-resolver.envsh

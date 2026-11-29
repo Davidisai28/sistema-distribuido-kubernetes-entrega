@@ -1,0 +1,72 @@
+# Render the two placeholders for the repository that owns the release workflow.
+# Apply only after the signed images exist in GHCR and Kyverno is installed.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: parcial3-verify-catalog-images
+  annotations:
+    pod-policies.kyverno.io/autogen-controllers: none
+spec:
+  background: false
+  failurePolicy: Fail
+  rules:
+  - name: verify-signed-catalog
+    match:
+      any:
+      - resources:
+          kinds: [Pod, Pod/ephemeralcontainers]
+          namespaces: [parcial3-dev, parcial3-prod]
+    verifyImages:
+    - imageReferences:
+      - ghcr.io/EXAMPLE_REGISTRY_OWNER/parcial3-catalog-web:*
+      - ghcr.io/EXAMPLE_REGISTRY_OWNER/parcial3-catalog-api:*
+      - ghcr.io/EXAMPLE_REGISTRY_OWNER/parcial3-catalog-worker:*
+      - ghcr.io/EXAMPLE_REGISTRY_OWNER/parcial3-catalog-web@sha256:*
+      - ghcr.io/EXAMPLE_REGISTRY_OWNER/parcial3-catalog-api@sha256:*
+      - ghcr.io/EXAMPLE_REGISTRY_OWNER/parcial3-catalog-worker@sha256:*
+      type: SigstoreBundle
+      failureAction: Enforce
+      mutateDigest: false
+      verifyDigest: true
+      required: true
+      attestors:
+      - entries:
+        - keyless:
+            issuer: https://token.actions.githubusercontent.com
+            subject: https://github.com/EXAMPLE_REPOSITORY/.github/workflows/release.yml@refs/heads/main
+            rekor:
+              url: https://rekor.sigstore.dev
+---
+# These workloads must use promoted digests. Other service images keep their own lifecycle.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: parcial3-catalog-image-source
+  annotations:
+    pod-policies.kyverno.io/autogen-controllers: none
+spec:
+  background: false
+  failurePolicy: Fail
+  rules:
+  - name: require-catalog-digest
+    match:
+      any:
+      - resources:
+          kinds: [Pod, Pod/ephemeralcontainers]
+          namespaces: [parcial3-dev, parcial3-prod]
+          selector:
+            matchExpressions:
+            - key: app.kubernetes.io/name
+              operator: In
+              values: [api, web, worker, catalog-init, rabbitmq-init]
+    validate:
+      failureAction: Enforce
+      message: Use an approved catalog image from GHCR pinned by SHA-256 digest.
+      foreach:
+      - list: "request.object.spec.[containers, initContainers, ephemeralContainers][]"
+        deny:
+          conditions:
+            any:
+            - key: "{{ regex_match('^ghcr[.]io/EXAMPLE_REGISTRY_OWNER/parcial3-catalog-(web|api|worker)@sha256:[0-9a-f]{64}$', element.image) }}"
+              operator: Equals
+              value: false

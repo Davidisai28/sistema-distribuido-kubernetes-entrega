@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: galera-privileges
+data:
+  10-catalog-reader.sh: |
+    # Bitnami invokes this script during first PVC initialization.
+    if [ "$MARIADB_GALERA_CLUSTER_BOOTSTRAP" = yes ]; then
+      printf '%s' "$DB_READ_PASSWORD" | grep -Eq '^[a-f0-9]{64}$' || exit 1
+      MYSQL_PWD="$MARIADB_ROOT_PASSWORD" mariadb -uroot --protocol=socket <<SQL
+    CREATE USER IF NOT EXISTS 'catalog_reader'@'%' IDENTIFIED BY '$DB_READ_PASSWORD';
+    GRANT SELECT ON catalog.* TO 'catalog_reader'@'%';
+    SQL
+    fi

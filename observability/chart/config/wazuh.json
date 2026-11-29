@@ -1,0 +1,34 @@
+{
+  "uid": "parcial3-wazuh",
+  "title": "Wazuh security events",
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Wazuh alerts (level 7+)",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 14,
+        "w": 24
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service_name=\"wazuh-alert-export\"} | json | rule_level >= 7",
+          "queryType": "range"
+        }
+      ]
+    }
+  ]
+}

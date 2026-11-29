@@ -1,0 +1,131 @@
+rule_files:
+- chart/config/slo.rules.yaml
+- chart/config/rabbitmq.rules.yaml
+evaluation_interval: 1m
+tests:
+- interval: 1m
+  input_series:
+  - series: 'catalog_http_requests{k8s_namespace_name="parcial3-dev",status_class="2xx"}'
+    values: '0+60x90'
+  - series: 'catalog_http_requests{k8s_namespace_name="parcial3-dev",status_class="5xx"}'
+    values: '0+40x90'
+  - series: 'rabbitmq_detailed_queue_messages_ready{namespace="parcial3-dev",vhost="/",queue="reviews.dlq"}'
+    values: '2+0x90'
+  alert_rule_test:
+  - eval_time: 70m
+    alertname: CatalogApiAvailabilityBurnFast
+    exp_alerts:
+    - exp_labels:
+        k8s_namespace_name: parcial3-dev
+        severity: critical
+      exp_annotations:
+        summary: API availability error budget burn (5m and 1h)
+  - eval_time: 5m
+    alertname: RabbitMQDeadLetterQueueNotEmpty
+    exp_alerts:
+    - exp_labels:
+        namespace: parcial3-dev
+        vhost: /
+        queue: reviews.dlq
+        severity: warning
+      exp_annotations:
+        summary: Dead-letter queue reviews.dlq has messages awaiting investigation
+- interval: 1m
+  input_series:
+  - series: 'catalog_http_requests{k8s_namespace_name="parcial3-dev",status_class="2xx"}'
+    values: '0+100x90'
+  alert_rule_test:
+  - eval_time: 70m
+    alertname: CatalogApiAvailabilityBurnFast
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: 'rabbitmq_detailed_queue_messages_ready{namespace="parcial3-dev",vhost="/",queue="reviews.created",instance="rabbit-0"}'
+    values: '150+0x6 0+0x6'
+  - series: 'rabbitmq_detailed_queue_messages_ready{namespace="parcial3-dev",vhost="/",queue="reviews.created",instance="rabbit-1"}'
+    values: '130+0x6 0+0x6'
+  - series: 'rabbitmq_detailed_queue_messages_ready{namespace="parcial3-dev",vhost="/",queue="catalog.events",instance="rabbit-0"}'
+    values: '90+0x13'
+  - series: 'rabbitmq_detailed_queue_messages_acked_total{namespace="parcial3-dev",vhost="/",queue="catalog.events",instance="rabbit-0"}'
+    values: '0+60x13'
+  - series: 'rabbitmq_detailed_queue_messages_ready{namespace="parcial3-dev",vhost="/",queue="catalog.dlq",instance="rabbit-0"}'
+    values: '0+0x13'
+  promql_expr_test:
+  - expr: 'parcial3:rabbitmq_ready_messages{queue="reviews.created"}'
+    eval_time: 5m
+    exp_samples:
+    - labels: 'parcial3:rabbitmq_ready_messages{namespace="parcial3-dev",queue="reviews.created",vhost="/"}'
+      value: 150
+  alert_rule_test:
+  - eval_time: 4m
+    alertname: RabbitMQQueueDepthHigh
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: RabbitMQQueueDepthHigh
+    exp_alerts:
+    - exp_labels: {namespace: parcial3-dev, vhost: /, queue: reviews.created, severity: warning}
+      exp_annotations:
+        summary: Queue reviews.created has more than 100 ready messages
+  - eval_time: 6m
+    alertname: RabbitMQConsumerLagHigh
+    exp_alerts:
+    - exp_labels: {namespace: parcial3-dev, vhost: /, queue: reviews.created, severity: warning}
+      exp_annotations:
+        summary: Estimated queue drain time exceeds two minutes for reviews.created
+  - eval_time: 8m
+    alertname: RabbitMQQueueDepthHigh
+    exp_alerts: []
+  - eval_time: 8m
+    alertname: RabbitMQConsumerLagHigh
+    exp_alerts: []
+  - eval_time: 8m
+    alertname: RabbitMQDeadLetterQueueNotEmpty
+    exp_alerts: []
+- interval: 1m
+  input_series:
+  - series: 'catalog_http_requests{k8s_namespace_name="parcial3-dev",status_class="2xx"}'
+    values: '0+100x90'
+  - series: 'catalog_http_duration_count{k8s_namespace_name="parcial3-dev"}'
+    values: '0+100x90'
+  - series: 'catalog_http_duration_bucket{k8s_namespace_name="parcial3-dev",le="0.25"}'
+    values: '0+20x70 1500+100x19'
+  alert_rule_test:
+  - eval_time: 70m
+    alertname: CatalogApiLatencyBurnFast
+    exp_alerts:
+    - exp_labels: {k8s_namespace_name: parcial3-dev, severity: critical}
+      exp_annotations:
+        summary: API latency error budget burn (5m and 1h)
+  - eval_time: 85m
+    alertname: CatalogApiLatencyBurnFast
+    exp_alerts: []
+  - eval_time: 70m
+    alertname: CatalogApiAvailabilityBurnFast
+    exp_alerts: []
+- interval: 1m
+  promql_expr_test:
+  - expr: parcial3:api_availability_error_ratio:5m
+    eval_time: 30m
+    exp_samples: []
+  - expr: parcial3:api_latency_error_ratio:5m
+    eval_time: 30m
+    exp_samples: []
+- interval: 1m
+  input_series:
+  - series: 'k8s_node_memory_usage{k8s_node_name="test-node"}'
+    values: '95+0x7 75+0x2'
+  - series: 'k8s_node_memory_available{k8s_node_name="test-node"}'
+    values: '5+0x7 25+0x2'
+  alert_rule_test:
+  - eval_time: 4m
+    alertname: CatalogNodeMemoryPressure
+    exp_alerts: []
+  - eval_time: 5m
+    alertname: CatalogNodeMemoryPressure
+    exp_alerts:
+    - exp_labels: {k8s_node_name: test-node, severity: warning}
+      exp_annotations:
+        summary: Node memory usage exceeds 90% of usage plus available memory
+  - eval_time: 9m
+    alertname: CatalogNodeMemoryPressure
+    exp_alerts: []

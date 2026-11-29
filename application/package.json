@@ -1,0 +1,30 @@
+{
+  "name": "store-catalog-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test",
+    "worker": "node worker/index.js",
+    "lint": "cd .. && application/node_modules/.bin/eslint --config application/eslint.config.js application web/catalog.js web/telemetry.js"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/auto-instrumentations-node": "0.83.1",
+    "@opentelemetry/instrumentation": "0.301.2",
+    "@opentelemetry/sdk-node": "0.301.2",
+    "amqplib": "0.10.9",
+    "mongodb": "^6.17.0",
+    "mysql2": "^3.14.1",
+    "redis": "^5.5.6"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@opentelemetry/context-async-hooks": "3.1.1",
+    "@opentelemetry/core": "3.1.1",
+    "@opentelemetry/sdk-trace": "3.1.1",
+    "eslint": "10.15.0",
+    "globals": "16.5.0"
+  }
+}

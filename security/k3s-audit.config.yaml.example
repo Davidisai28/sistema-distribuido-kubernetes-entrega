@@ -1,0 +1,8 @@
+# Merge into an isolated K3s server configuration before provisioning that server.
+secrets-encryption: true
+kube-apiserver-arg:
+- audit-policy-file=/etc/rancher/k3s/audit-policy.yaml
+- audit-log-path=/var/log/k3s/audit.log
+- audit-log-maxage=7
+- audit-log-maxbackup=3
+- audit-log-maxsize=20

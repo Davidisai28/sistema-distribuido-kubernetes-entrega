@@ -1,0 +1,138 @@
+name: Integración continua
+run-name: Integración continua · ejecución ${{ github.run_number }}
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            application/package-lock.json
+            web/package-lock.json
+      - run: npm ci --prefix application --no-audit --no-fund
+      - run: npm run lint --prefix application
+      - run: npm test --prefix application
+      - run: npm ci --prefix web --no-audit --no-fund
+      - run: npm run build --prefix web
+
+  configuration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install validators
+        run: |
+          for tool in actionlint kustomize kubeconform helm; do
+            bash .github/scripts/install-tool.sh "$tool" "$RUNNER_TEMP/ci-bin"
+          done
+          echo "$RUNNER_TEMP/ci-bin" >> "$GITHUB_PATH"
+      - name: Validate workflows and shell syntax
+        run: |
+          actionlint -color .github/workflows/*.yml
+          for script in .github/scripts/*.sh clusters/validate.sh observability/validate.sh; do bash -n "$script"; done
+      - name: Validate Kubernetes manifests
+        run: bash clusters/validate.sh
+      - name: Validate Helm observability chart
+        run: bash observability/validate.sh
+      - name: Test Prometheus alert expressions
+        run: |
+          cmp clusters/monitoring/rabbitmq.rules.yaml observability/chart/config/rabbitmq.rules.yaml
+          docker run --rm --network none --entrypoint /bin/promtool \
+            -v "$GITHUB_WORKSPACE/observability:/rules:ro" -w /rules \
+            quay.io/prometheus/prometheus:v3.5.0 test rules alerts.test.yaml
+      - name: Test rendered security controls
+        run: |
+          python3 -m venv "$RUNNER_TEMP/security-venv"
+          "$RUNNER_TEMP/security-venv/bin/python" -m pip install --disable-pip-version-check PyYAML==6.0.2
+          "$RUNNER_TEMP/security-venv/bin/python" security/test_controls.py -v
+      - name: Validate isolated Wazuh profile and admission policy
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/wazuh-4.14.10.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://codeload.github.com/wazuh/wazuh-kubernetes/tar.gz/refs/tags/v4.14.10 -o "$archive"
+          printf '%s  %s\n' f6d31fa21b893d930f37e1e810a551e652129e61913dcdb5cb1e9be5917f1ea0 "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/security-venv/bin/python" security/wazuh/render.py "$RUNNER_TEMP/wazuh-kubernetes-4.14.10" |
+            kubeconform -strict -kubernetes-version 1.32.0 -summary
+          kubeconform -strict -kubernetes-version 1.32.0 -summary security/kube-bench-job.yaml
+          kubeconform -strict -summary -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            < security/policies/verify-catalog-images.yaml.example
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Scan repository source for secrets
+        run: |
+          bash .github/scripts/install-tool.sh trivy "$RUNNER_TEMP/ci-bin"
+          PATH="$RUNNER_TEMP/ci-bin:$PATH" bash security/scan-secrets.sh
+
+  image-changes:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      build: ${{ steps.paths.outputs.build }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check whether the push touches only docs or infrastructure
+        id: paths
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Require an exact diff. Missing history and unknown paths keep the build.
+          changed="$RUNNER_TEMP/image-changes"
+          if ! git diff --no-renames --name-only -z "$BEFORE" "$GITHUB_SHA" -- > "$changed"; then
+            echo 'build=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              README.md|docs/*|clusters/*|infra/*) ;;
+              *)
+                echo 'build=true' >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
+          done < "$changed"
+          echo 'build=false' >> "$GITHUB_OUTPUT"
+
+  images:
+    needs: image-changes
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.image-changes.outputs.build != 'false') }}
+    uses: ./.github/workflows/images.yml
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [node, configuration, secrets, images]
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/release.yml

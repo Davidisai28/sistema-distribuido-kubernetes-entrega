@@ -1,0 +1,76 @@
+# The Collector agent needs hostPath for CRI logs. Apply the namespace labels
+# described in security/README.md before installing this chart.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: observability-deny-inbound
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: observability-otlp-agent
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: otel-agent
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [parcial3-dev, parcial3-prod]
+      podSelector:
+        matchExpressions:
+        - key: app.kubernetes.io/name
+          operator: In
+          values: [api, worker, web]
+    ports:
+    - {port: 4317, protocol: TCP}
+    - {port: 4318, protocol: TCP}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: observability-otlp-gateway
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: otel-gateway
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: otel-agent
+    ports:
+    - {port: 4317, protocol: TCP}
+{{- range $name, $port := dict "tempo" 3200 "loki" 3100 "mimir" 9009 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: observability-{{ $name }}-inbound
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: grafana
+    ports:
+    - {port: {{ $port }}, protocol: TCP}
+  - from:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: otel-gateway
+    ports:
+    - {port: {{ ternary 4317 $port (eq $name "tempo") }}, protocol: TCP}
+{{- end }}

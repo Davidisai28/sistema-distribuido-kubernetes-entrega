@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: parcial3-storage-lab
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.32
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: reattach-data
+  namespace: parcial3-storage-lab
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: parcial3-replicated
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reattach
+  namespace: parcial3-storage-lab
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: reattach
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: reattach
+  namespace: parcial3-storage-lab
+spec:
+  serviceName: reattach
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: reattach
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: reattach
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: marker
+        image: busybox:1.37.0
+        command: [sleep, "2147483647"]
+        readinessProbe:
+          exec:
+            command: [test, -w, /data]
+        resources:
+          requests: {cpu: 10m, memory: 8Mi}
+          limits: {cpu: 100m, memory: 32Mi}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+        volumeMounts:
+        - name: data
+          mountPath: /data
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: reattach-data

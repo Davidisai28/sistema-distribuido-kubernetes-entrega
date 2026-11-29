@@ -1,0 +1,75 @@
+groups:
+- name: parcial3-api-slo
+  interval: 30s
+  rules:
+  - record: parcial3:api_availability_error_ratio:5m
+    expr: (sum by (k8s_namespace_name) (rate(catalog_http_requests{status_class="5xx"}[5m])) or on (k8s_namespace_name) 0 * sum by (k8s_namespace_name) (rate(catalog_http_requests[5m])))
+      / (sum by (k8s_namespace_name) (rate(catalog_http_requests[5m])) > 0)
+  - record: parcial3:api_latency_error_ratio:5m
+    expr: clamp_min(1 - sum by (k8s_namespace_name) (rate(catalog_http_duration_bucket{le="0.25"}[5m])) / (sum by (k8s_namespace_name) (rate(catalog_http_duration_count[5m]))
+      > 0), 0)
+  - record: parcial3:api_availability_error_ratio:30m
+    expr: (sum by (k8s_namespace_name) (rate(catalog_http_requests{status_class="5xx"}[30m])) or on (k8s_namespace_name) 0 * sum by (k8s_namespace_name) (rate(catalog_http_requests[30m])))
+      / (sum by (k8s_namespace_name) (rate(catalog_http_requests[30m])) > 0)
+  - record: parcial3:api_latency_error_ratio:30m
+    expr: clamp_min(1 - sum by (k8s_namespace_name) (rate(catalog_http_duration_bucket{le="0.25"}[30m])) / (sum by (k8s_namespace_name) (rate(catalog_http_duration_count[30m]))
+      > 0), 0)
+  - record: parcial3:api_availability_error_ratio:1h
+    expr: (sum by (k8s_namespace_name) (rate(catalog_http_requests{status_class="5xx"}[1h])) or on (k8s_namespace_name) 0 * sum by (k8s_namespace_name) (rate(catalog_http_requests[1h])))
+      / (sum by (k8s_namespace_name) (rate(catalog_http_requests[1h])) > 0)
+  - record: parcial3:api_latency_error_ratio:1h
+    expr: clamp_min(1 - sum by (k8s_namespace_name) (rate(catalog_http_duration_bucket{le="0.25"}[1h])) / (sum by (k8s_namespace_name) (rate(catalog_http_duration_count[1h]))
+      > 0), 0)
+  - record: parcial3:api_availability_error_ratio:6h
+    expr: (sum by (k8s_namespace_name) (rate(catalog_http_requests{status_class="5xx"}[6h])) or on (k8s_namespace_name) 0 * sum by (k8s_namespace_name) (rate(catalog_http_requests[6h])))
+      / (sum by (k8s_namespace_name) (rate(catalog_http_requests[6h])) > 0)
+  - record: parcial3:api_latency_error_ratio:6h
+    expr: clamp_min(1 - sum by (k8s_namespace_name) (rate(catalog_http_duration_bucket{le="0.25"}[6h])) / (sum by (k8s_namespace_name) (rate(catalog_http_duration_count[6h]))
+      > 0), 0)
+  - alert: CatalogApiAvailabilityBurnFast
+    expr: (parcial3:api_availability_error_ratio:5m > 0.144) and (parcial3:api_availability_error_ratio:1h > 0.144)
+    labels:
+      severity: critical
+    annotations:
+      summary: API availability error budget burn (5m and 1h)
+  - alert: CatalogApiAvailabilityBurnSlow
+    expr: (parcial3:api_availability_error_ratio:30m > 0.060) and (parcial3:api_availability_error_ratio:6h > 0.060)
+    labels:
+      severity: warning
+    annotations:
+      summary: API availability error budget burn (30m and 6h)
+  - alert: CatalogApiLatencyBurnFast
+    expr: (parcial3:api_latency_error_ratio:5m > 0.720) and (parcial3:api_latency_error_ratio:1h > 0.720)
+    labels:
+      severity: critical
+    annotations:
+      summary: API latency error budget burn (5m and 1h)
+  - alert: CatalogApiLatencyBurnSlow
+    expr: (parcial3:api_latency_error_ratio:30m > 0.300) and (parcial3:api_latency_error_ratio:6h > 0.300)
+    labels:
+      severity: warning
+    annotations:
+      summary: API latency error budget burn (30m and 6h)
+- name: parcial3-platform
+  rules:
+  - alert: CatalogGaleraUnready
+    expr: max by (k8s_namespace_name) (catalog_galera_ready) < 1
+    for: 2m
+    labels:
+      severity: critical
+    annotations:
+      summary: Galera has no ready member reachable from API
+  - alert: CatalogGaleraMissingMembers
+    expr: max by (k8s_namespace_name) (catalog_galera_members) < max by (k8s_namespace_name) (catalog_galera_members_expected)
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: Galera cluster membership below expected count
+  - alert: CatalogNodeMemoryPressure
+    expr: max by (k8s_node_name) (k8s_node_memory_usage / (k8s_node_memory_usage + k8s_node_memory_available)) > 0.9
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: Node memory usage exceeds 90% of usage plus available memory

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Website node 2</title>
+  <link rel="stylesheet" href="/catalog.css">
+</head>
+<body>
+  <h1>Website node 2</h1>
+  <section aria-labelledby="api-explorer-title">
+    <h2 id="api-explorer-title">API explorer</h2>
+    <label for="api-endpoint">Endpoint</label>
+    <select id="api-endpoint">
+      <option value="/products/cheapest">GET /products/cheapest — cheapest products</option>
+      <option value="/products/ST-001/reviews">GET /products/ST-001/reviews — product reviews</option>
+      <option value="/">GET / — API information</option>
+      <option value="/health">GET /health — service health</option>
+    </select>
+    <button id="query-api" type="button">Query endpoint</button>
+    <button id="clear-cache" type="button">Clear Redis catalog cache</button>
+    <p id="api-result-status" role="status"></p>
+    <pre id="api-result" aria-live="polite"></pre>
+  </section>
+  <h2>Ten cheapest products</h2>
+  <p id="status">Loading products...</p>
+  <ol id="products"></ol>
+  <h2>Recent product reviews</h2>
+  <p id="reviews-status">Loading reviews...</p>
+  <ul id="reviews"></ul>
+  <form id="review-form">
+    <h3>Write a review for ST-001</h3>
+    <label>Name <input name="reviewer" maxlength="80" required></label>
+    <label>Rating <input name="rating" type="number" min="1" max="5" step="1" required></label>
+    <label>Comment <textarea name="comment" maxlength="1000" required></textarea></label>
+    <button type="submit">Submit review</button>
+    <p id="review-submit-status" role="status"></p>
+  </form>
+  <script src="/telemetry.js" defer></script>
+  <script src="/catalog.js" defer></script>
+</body>
+</html>

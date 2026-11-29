@@ -1,0 +1,4 @@
+kubeconfig_path = "~/.kube/parcial3-dev"
+git_url         = "https://github.com/OWNER/REPOSITORY.git"
+git_branch      = "main"
+git_username    = "REPLACE"

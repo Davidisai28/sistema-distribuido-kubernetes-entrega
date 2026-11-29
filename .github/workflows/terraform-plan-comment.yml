@@ -1,0 +1,53 @@
+name: Comentario del plan de Terraform en la solicitud de cambios
+run-name: Comentario del plan de Terraform en la solicitud de cambios · ejecución ${{ github.run_number }}
+
+on:
+  workflow_run:
+    workflows: [Validación de infraestructura]
+    types: [completed]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  report:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: terraform-plan-comment-${{ github.event.workflow_run.pull_requests[0].number }}
+    steps:
+      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            if (run.path !== '.github/workflows/terraform.yml' || run.pull_requests?.length !== 1) return;
+            const { number, head } = run.pull_requests[0];
+            const repo = context.repo;
+            const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: number });
+            if (pr.state !== 'open' || pr.head.sha !== head.sha ||
+                pr.head.repo?.id !== context.payload.repository.id ||
+                pr.base.repo.id !== context.payload.repository.id) return;
+
+            const marker = '<!-- parcial3-terraform-local-plan -->';
+            const runLink = `${process.env.GITHUB_SERVER_URL}/${repo.owner}/${repo.repo}/actions/runs/${run.id}`;
+            const body = [
+              marker,
+              '### Terraform · planes locales dev y prod',
+              '',
+              'Los dos perfiles k3d pasaron la validación y el plan. Cada plan genera únicamente la configuración de k3d y tiene cero cambios de recursos.',
+              '',
+              `[Registro de los planes y controles de IaC](${runLink})`,
+            ].join('\n');
+            const params = { ...repo, issue_number: number };
+            const comments = await github.paginate(github.rest.issues.listComments, params);
+            const previous = comments.find(comment =>
+              comment.user?.login === 'github-actions[bot]' && comment.body?.startsWith(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({ ...repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...params, body });
+            }

@@ -1,0 +1,15 @@
+# Standalone example for the separate resilience lab.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: parcial3-web-single-loss
+  namespace: parcial3-resilience-lab
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+    - parcial3-resilience-lab
+    labelSelectors:
+      app.kubernetes.io/name: web
+      parcial3.resilience/target: web
