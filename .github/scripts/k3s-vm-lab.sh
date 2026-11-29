@@ -77,6 +77,8 @@ for i in 1 2 3; do
   cat > "$root/user-data" <<YAML
 #cloud-config
 ssh_pwauth: false
+bootcmd:
+- [systemctl, mask, --runtime, pollinate.service, snapd.service, snapd.socket, snapd.seeded.service]
 ssh_authorized_keys:
 - $(cat "$root/key.pub")
 YAML
@@ -93,12 +95,14 @@ ethernets:
       via: $subnet.1
 YAML
   cloud-localds --network-config="$root/network-data" "$root/vm-$i-seed.img" "$root/user-data" "$root/meta-data"
-  start "$i"
 done
 
 token=$(openssl rand -hex 24)
 for i in 1 2 3; do
-  await 420 guest "$i" true
+  printf 'Iniciando VM %s con los miembros anteriores ya aprovisionados\n' "$i" | tee -a "$evidence/vm-progress.txt"
+  start "$i"
+  await 275 guest "$i" true
+  printf 'SSH disponible en VM %s\n' "$i" | tee -a "$evidence/vm-progress.txt"
   timeout 100 scp "${ssh_opts[@]}" "$root/k3s" "$root/etcdctl" "ubuntu@$(guest_ip "$i"):/tmp/"
   guest "$i" 'sudo install -m 755 /tmp/k3s /tmp/etcdctl /usr/local/bin; sudo mkdir -p /etc/rancher/k3s'
   {
@@ -112,12 +116,15 @@ After=network-online.target
 [Service]
 ExecStart=/usr/local/bin/k3s server
 Restart=on-failure
+StandardOutput=journal+console
+StandardError=journal+console
 Delegate=yes
 KillMode=process
 [Install]
 WantedBy=multi-user.target
 UNIT
   await 220 guest "$i" 'sudo k3s kubectl --request-timeout=8s get --raw=/readyz'
+  printf 'K3s disponible en VM %s\n' "$i" | tee -a "$evidence/vm-progress.txt"
   guest "$i" 'cat /proc/sys/kernel/random/boot_id; cat /etc/hostname; systemd-detect-virt' > "$evidence/identity-$i.txt"
 done
 [[ $(awk 'FNR==1 {print}' "$evidence"/identity-*.txt | sort -u | wc -l) == 3 ]]
