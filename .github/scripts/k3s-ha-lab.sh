@@ -79,7 +79,7 @@ run() {
       disabled=servicelb,metrics-server,local-storage
       scenario_args=(--subnet 172.29.240.0/24)
       ;;
-    datos-galera|datos-mongo|datos-redis) disabled=traefik,servicelb,metrics-server ;;
+    datos-galera|datos-mongo|datos-redis|roles-galera|roles-mongo|roles-redis) disabled=traefik,servicelb,metrics-server ;;
     rabbitmq) disabled=traefik,servicelb,metrics-server ;;
     resilience)
       disabled=traefik,servicelb,metrics-server
@@ -132,9 +132,9 @@ run() {
     dns_cutover_lab
     return
   fi
-  if [[ "$scenario" == datos-* ]]; then
+  if [[ "$scenario" == datos-* || "$scenario" == roles-* ]]; then
     source .github/scripts/data-operators-lab.sh
-    data_operators_lab "${scenario#datos-}"
+    data_operators_lab "${scenario#*-}" "${scenario%%-*}"
     return
   fi
   if [[ "$scenario" == rabbitmq || "$scenario" == cis || "$scenario" == resilience || "$scenario" == metallb ]]; then
