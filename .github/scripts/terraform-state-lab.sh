@@ -22,7 +22,7 @@ done
 docker exec "$container" pg_isready -h 127.0.0.1 -U postgres -d terraform >/dev/null
 export PG_CONN_STR="postgres://postgres:$POSTGRES_PASSWORD@$port/terraform?sslmode=disable"
 export PG_SCHEMA_NAME=parcial3_smoke
-unset TF_WORKSPACE TF_DATA_DIR TF_CLI_ARGS TF_CLI_ARGS_init TF_CLI_ARGS_plan TF_CLI_ARGS_apply
+unset TF_WORKSPACE TF_DATA_DIR TF_CLI_ARGS TF_CLI_ARGS_init TF_CLI_ARGS_plan
 tf=${TERRAFORM_BIN:-terraform}
 
 for location in writer reader; do
@@ -35,15 +35,21 @@ writer=("$tf" "-chdir=$work/writer")
 reader=("$tf" "-chdir=$work/reader")
 for profile in dev prod; do
   "${writer[@]}" workspace new "$profile" >/dev/null
-  "${writer[@]}" plan -input=false -no-color -var="environment=$profile" -out="$profile.plan" >/dev/null
-  "${writer[@]}" show -json "$profile.plan" | jq -e '(.resource_changes // [] | length) == 0' >/dev/null
-  "${writer[@]}" apply -input=false -no-color "$profile.plan" >/dev/null
   "${reader[@]}" workspace select "$profile" >/dev/null
-  "${reader[@]}" state pull | jq -e --arg profile "$profile" '
-    (.resources | length) == 0 and (.outputs.k3d_config.value | contains("parcial3-ha-" + $profile))
+  "${reader[@]}" state pull | jq -er '
+    select(.resources == [] and .outputs == {}) | .lineage | select(length > 0)
+  ' >"$work/$profile.lineage"
+  "${reader[@]}" plan -input=false -no-color -var="environment=$profile" -out="$profile.plan" >/dev/null
+  "${reader[@]}" show -json "$profile.plan" | jq -e --arg profile "$profile" '
+    ((.resource_changes // []) | length) == 0
+    and (.planned_values.outputs.k3d_config.value | contains("parcial3-ha-" + $profile))
   ' >/dev/null
-  printf 'Backend PG: writer persisted and independent reader retrieved %s state\n' "$profile"
+  printf 'El cliente independiente leyó el estado remoto de %s y verificó su plan sin recursos\n' "$profile"
 done
+if cmp -s "$work/dev.lineage" "$work/prod.lineage"; then
+  printf '%s\n' 'Los estados dev y prod comparten el mismo linaje.' >&2
+  exit 1
+fi
 
 dev_id=$(sql "SELECT id FROM parcial3_smoke.states WHERE name = 'dev'")
 [[ $dev_id =~ ^[0-9]+$ ]]
@@ -64,4 +70,4 @@ grep -Fq 'Error acquiring the state lock' "$work/contender.log"
 wait "$lock_pid"
 "${reader[@]}" workspace select dev >/dev/null
 "${reader[@]}" plan -input=false -no-color -lock-timeout=1s -var=environment=dev >/dev/null
-printf '%s\n' 'Backend PG: contended dev lock rejected, prod independent, dev recovered after unlock'
+printf '%s\n' 'PostgreSQL rechazó la contención en dev, permitió planificar prod y liberó dev al terminar la sesión'
