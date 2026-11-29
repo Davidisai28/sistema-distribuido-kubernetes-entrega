@@ -13,9 +13,14 @@ etcd_url=https://github.com/etcd-io/etcd/releases/download/v3.5.21
 k3s_url=https://github.com/k3s-io/k3s/releases/download/v1.32.13%2Bk3s1
 accel=tcg
 cpu=max
-if sudo test -c /dev/kvm && sudo chmod g+rw /dev/kvm && sudo setfacl -m "u:$USER:rw" /dev/kvm; then
-  accel=kvm
-  cpu=host
+if sudo test -c /dev/kvm && sudo setfacl -m "u:$USER:rw" /dev/kvm; then
+  probe_status=0
+  timeout 3 qemu-system-x86_64 -machine q35,accel=kvm -cpu host -m 128 \
+    -nodefaults -display none -S > "$evidence/kvm-probe.log" 2>&1 || probe_status=$?
+  if [[ "$probe_status" == 124 ]]; then
+    accel=kvm
+    cpu=host
+  fi
 fi
 printf 'sha=%s run=%s acceleration=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$accel" > "$evidence/preflight.txt"
 ssh-keygen -q -t ed25519 -N '' -f "$root/key"
