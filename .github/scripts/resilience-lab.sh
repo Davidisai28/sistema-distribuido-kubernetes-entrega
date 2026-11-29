@@ -216,19 +216,63 @@ YAML
     --pod-recovery "$pod_end" "$pod_after_end" --node "$node_start" "$node_end" \
     --node-recovery "$node_end" "$node_after_end" | tee "$evidence/slo.json" || slo_status=$?
 
-  local sql_uid
+  sql_storage_identity() {
+    local pod_json claim pvc_json volume
+    pod_json=$(kube -n "$app_ns" get pod catalog-sql-0 -o json) || return
+    claim=$(jq -er '[.spec.volumes[] | .persistentVolumeClaim.claimName // empty] |
+      select(length == 1) | .[0]' <<< "$pod_json") || return
+    pvc_json=$(kube -n "$app_ns" get pvc "$claim" -o json) || return
+    volume=$(jq -er 'select(.status.phase == "Bound") | .spec.volumeName' <<< "$pvc_json") || return
+    kube get pv "$volume" -o json | jq -ec --argjson pvc "$pvc_json" '
+      select(.status.phase == "Bound" and .spec.claimRef.uid == $pvc.metadata.uid) |
+      {claim: $pvc.metadata.name, claim_uid: $pvc.metadata.uid,
+       volume: .metadata.name, volume_uid: .metadata.uid}
+    '
+  }
+
+  capture_sql_recovery() {
+    kube -n "$app_ns" logs catalog-sql-0 --tail=100 --timestamps \
+      > "$evidence/mariadb-after-restart.log" 2>&1 || true
+    kube -n "$app_ns" logs -l app=catalog-api --all-containers --tail=100 --timestamps --prefix \
+      > "$evidence/api-after-sql-restart.log" 2>&1 || true
+  }
+
+  wait_catalog_recovery() {
+    local deadline=$((SECONDS + 60)) attempt=0 code=0
+    local response="$root/catalog-after-sql.json"
+    while (( SECONDS + 5 <= deadline )); do
+      attempt=$((attempt + 1))
+      code=0
+      curl --fail --silent --show-error --connect-timeout 2 --max-time 5 \
+        --output "$response" http://127.0.0.1:18084/api/products/cheapest || code=$?
+      printf '%s intento=%s curl=%s\n' "$(now)" "$attempt" "$code"
+      if (( code == 0 )) &&
+          jq -eSc 'select(length == 10)' "$response" > "$evidence/products-after-sql-restart.json" &&
+          cmp -s "$evidence/products-before.json" "$evidence/products-after-sql-restart.json"; then
+        return 0
+      fi
+      sleep 2
+    done
+    echo 'La API no recuperó el catálogo original en 60 segundos'
+    return 1
+  }
+
+  local sql_uid recovery_status=0
   sql_uid=$(kube -n "$app_ns" get pod catalog-sql-0 -o jsonpath='{.metadata.uid}')
+  sql_storage_identity > "$evidence/sql-storage-before.json"
   kube -n "$app_ns" --request-timeout=95s delete pod catalog-sql-0 --timeout=90s
   kube -n "$app_ns" --request-timeout=125s rollout status statefulset/catalog-sql --timeout=120s
   [[ $(kube -n "$app_ns" get pod catalog-sql-0 -o jsonpath='{.metadata.uid}') != "$sql_uid" ]]
   sql "SELECT description FROM products WHERE sku='ST-001';" > "$evidence/sql-after-restart.txt"
   [[ $(cat "$evidence/sql-after-restart.txt") == "$marker" ]]
-  # This final persistence check runs after JMeter. Record HTTP convergence
-  # separately so transient database reconnects cannot affect the SLO report.
-  curl -fsS --retry 10 --retry-connrefused --retry-delay 2 --retry-max-time 30 --max-time 8 \
-    --output "$root/catalog-after-sql.json" http://127.0.0.1:18084/api/products/cheapest \
-    2> "$evidence/sql-api-reconnect.log"
-  jq -eSc '.' "$root/catalog-after-sql.json" > "$evidence/products-after-sql-restart.json"
+  sql_storage_identity > "$evidence/sql-storage-after.json"
+  cmp "$evidence/sql-storage-before.json" "$evidence/sql-storage-after.json"
+
+  # JMeter is already stopped. This measures recovery outside the SLO windows.
+  wait_catalog_recovery > "$evidence/sql-api-reconnect.log" 2>&1 || recovery_status=$?
+  capture_sql_recovery
+  cat "$evidence/sql-api-reconnect.log"
+  (( recovery_status == 0 ))
   snapshot after-sql-restart
   for phase in after-pod during-node after after-sql-restart; do
     cmp "$evidence/products-before.json" "$evidence/products-$phase.json"
