@@ -9,6 +9,7 @@ on:
         default: quorum
         options:
           - quorum
+          - flux
           - topology
           - metallb
           - corte-dns
@@ -58,6 +59,12 @@ jobs:
           sudo sysctl -w vm.max_map_count=262144
           bash .github/scripts/install-tool.sh kustomize "$RUNNER_TEMP/wazuh-bin"
           echo "$RUNNER_TEMP/wazuh-bin" >> "$GITHUB_PATH"
+      - name: Preparar Terraform para el bootstrap de Flux
+        if: inputs.scenario == 'flux'
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: 1.11.4
+          terraform_wrapper: false
       - name: Ejecutar el escenario seleccionado
         timeout-minutes: ${{ (inputs.scenario == 'resilience' || startsWith(inputs.scenario, 'datos-') || startsWith(inputs.scenario, 'roles-') || inputs.scenario == 'wazuh') && 30 || 18 }}
         env:
