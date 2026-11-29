@@ -4,7 +4,7 @@ wazuh_lab() (
   local ns=security-monitoring work="$root/wazuh" manifest="$root/wazuh.yaml"
   local upstream="$root/wazuh-kubernetes-4.14.10/wazuh"
   local admin_password dashboard_password api_password agent_password grafana_password
-  local grafana_url marker="parcial3-wazuh-audit-$GITHUB_RUN_ID"
+  local grafana_url dashboard_url marker="parcial3-wazuh-audit-$GITHUB_RUN_ID"
   local manager=statefulset/wazuh-manager-master
   local -a tunnels=()
   wazuh() { kube -n "$ns" "$@"; }
@@ -12,6 +12,21 @@ wazuh_lab() (
     for pid in "${tunnels[@]}"; do kill "$pid" 2>/dev/null || true; done
     wazuh get pods,pvc -o wide > "$evidence/wazuh-estado.txt" 2>&1 || true
     wazuh get events -o wide > "$evidence/wazuh-eventos.txt" 2>&1 || true
+    {
+      wazuh logs "$manager" -c wazuh-manager --tail=140
+      wazuh exec "$manager" -c wazuh-manager -- sh -ec \
+        '/var/ossec/bin/wazuh-control status; cat /sys/fs/cgroup/memory.events;
+         for file in /var/ossec/logs/ossec.log /var/ossec/logs/ossec.json; do
+           if [ -r "$file" ]; then tail -80 "$file"; fi
+         done'
+    } > "$work/wazuh-manager.raw" 2>&1 || true
+    if [[ -f "$work/wazuh-manager.raw" ]]; then
+      sed -e "s/${admin_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
+        -e "s/${api_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
+        -e "s/${agent_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
+        -e "s/${dashboard_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
+        "$work/wazuh-manager.raw" > "$evidence/wazuh-manager.log"
+    fi
   }
   trap finish_wazuh EXIT
 
@@ -76,6 +91,8 @@ PY
   wazuh create secret tls wazuh-enrollment-tls --cert="$work/enrollment.pem" --key="$work/enrollment-key.pem"
   wazuh create secret generic wazuh-agent-enrollment --from-file="$work/ca.pem" --from-file="$work/authd.pass"
   wazuh apply -f "$manifest"
+  wazuh set resources "$manager" -c wazuh-manager \
+    --requests=cpu=350m,memory=600Mi --limits=cpu=1500m,memory=2Gi
   grafana_password=$(openssl rand -hex 20)
   kube apply -f observability/namespace.yaml
   kube -n observability create secret generic grafana-admin --from-literal=password="$grafana_password"
@@ -99,6 +116,17 @@ PY
       grep -Eq 'Name: k3d-.*Active' "$evidence/wazuh-agentes.txt"
   }
   wait_for 180 enrolled
+  wazuh --request-timeout=0 port-forward --address 127.0.0.1 svc/dashboard :443     > "$work/dashboard-forward.log" 2>&1 &
+  tunnels+=("$!")
+  dashboard_responds() {
+    dashboard_url=$(sed -nE 's|^Forwarding from 127[.]0[.]0[.]1:([0-9]+).*|https://dashboard:\1|p' "$work/dashboard-forward.log" | head -1)
+    [[ -n "$dashboard_url" ]] || return 1
+    local port=${dashboard_url##*:} status
+    status=$(curl -sS --max-time 8 --cacert "$work/ca.pem" --resolve "dashboard:$port:127.0.0.1" \
+      -o /dev/null -w '%{http_code}' "$dashboard_url/") || return 1
+    [[ "$status" =~ ^(200|302)$ ]] && printf '%s\n' "$status" > "$evidence/wazuh-dashboard-http.txt"
+  }
+  wait_for 120 dashboard_responds
   printf '%s\n' 'Manager, indexer y dashboard disponibles; el agente DaemonSet figura conectado.' | tee "$evidence/P7.1.txt"
 
   kube -n observability --request-timeout=5m rollout status statefulset/grafana --timeout=4m

@@ -116,7 +116,7 @@ def configure(base):
         write(path, workload)
 
     master = base / "wazuh_managers/wazuh_conf/master.conf"
-    profile = master.read_text()
+    profile = master.read_text().replace("wazuh-cluster.wazuh", f"wazuh-cluster.{NAMESPACE}")
     profile, response_blocks = re.subn(
         r"<!--\s*<active-response>.*?</active-response>\s*-->",
         "<active-response><disabled>yes</disabled></active-response>",
