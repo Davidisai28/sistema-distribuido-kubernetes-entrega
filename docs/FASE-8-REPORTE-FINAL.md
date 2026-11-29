@@ -33,11 +33,11 @@ con las filas de estas validaciones actualizadas.
 | --- | --- |
 | P1.4 · Terraform en `main` | [46282278900](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282278900): fmt, validate sin backend, plan k3d dev/prod, TFLint y Checkov aprobados. |
 | P4.1 · CI en `main` y PR | [46282270413](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282270413), [46282373156](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282373156) y [46282386256](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282386256): lint, pruebas, compilación, validador de manifiestos y escaneos. |
-| P4.4 · Comentario informativo del plan | [Plan del PR #8](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282373191) y [comentario publicado](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/pull/8). El plan k3d tiene cero cambios; la protección de `main` y el ambiente de aprobación siguen pendientes. |
+| P4.4 · Comentario informativo del plan | [Plan del PR #8](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282373191) y [comentario publicado](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/pull/8). El plan k3d tiene cero cambios; la protección de `main` quedó activa y el entorno con revisor obligatorio sigue bloqueado por el plan de GitHub. |
 
 Entre los bloqueos verificables figuran P1.2 (tercera VM y quórum),
 P1.3 (backend remoto efectivo), P2.2 (VIP en red objetivo), P4.4
-(protección y aprobación), P7.1–P7.3 (ejecución e integración de Wazuh)
+(aprobación obligatoria), P7.1–P7.3 (ejecución e integración de Wazuh)
 y P8.5 (retiro autorizado de HAProxy y Keepalived). La coincidencia de
 ocho IDs por sí sola no permite reconciliar el balance histórico.
 
@@ -72,7 +72,7 @@ resiliencia multinodo y retiro del camino original conservan su estado.
 | P4.1 | CI en PR | Comprobado | Lint, pruebas, compilación, manifiestos y escaneos aprobados en main y en PR. Terraform validó también en el PR #8. |
 | P4.2 | Release en GHCR, firma, SBOM y promoción | Parcial | Preview y plantilla de release fuera de workflows activos. Sin push, firma de digest remoto ni promoción comprobada. |
 | P4.3 | OIDC y credenciales de corta vida | Comprobado | `GITHUB_TOKEN` de entrega leyó los tres digests. Cosign verificó firmas keyless OIDC y SBOM CycloneDX por digest. [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834). |
-| P4.4 | Plan en PR y apply protegido | Parcial | Comentario automático verificado en el PR #8. Apply bloqueado y sin ambiente con revisor obligatorio. |
+| P4.4 | Plan en PR y apply protegido | Parcial | Comentario automático verificado en el PR #8. `main` protegido. Apply bloqueado y sin ambiente con revisor obligatorio. |
 | P6.1 | Stack LGTM desplegado | Parcial | Chart renderizado y validado localmente. El stack integral quedó fuera de este clúster. |
 | P6.2 | Instrumentación API, Nginx y navegador | Parcial | Código, builds y pruebas aisladas. Falta traza real navegador→API→RabbitMQ→worker y correlación con datos. |
 | P6.3 | Agente y gateway OTel | Parcial | DaemonSet y Deployment en Helm. Falta validar entrega OTLP a los tres backends y recolección del nodo. |
@@ -257,15 +257,20 @@ pendiente de pérdida de nodo en un clúster separado.
 
 ## Dependencias pendientes en el repositorio de entrega
 
-- **P4.4.** La API confirma que el repositorio es privado, `main` carece de
-  protección y faltan entornos de Actions. La sesión administrativa no expone
-  la suscripción. GitHub exige un plan compatible para proteger ramas privadas
-  y reserva los revisores obligatorios en repositorios privados fuera de
-  Free, Pro y Team. Para acreditar el criterio deben existir protección
-  efectiva de `main` y aprobación manual exigida por el entorno. El workflow
-  de validación ejecuta solo fmt, validate y planes locales sin recursos.
-  [Ramas protegidas](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) ·
+- **P4.4.** La API de GitHub confirmó `protected: true` en `main`.
+  La protección exige un PR, una rama actualizada y seis comprobaciones de
+  GitHub Actions para todos los usuarios. Bloquea el force push y el borrado.
+  GitHub rechazó configurar el revisor obligatorio del entorno
+  `terraform-apply` con HTTP 422 e indicó que el plan de facturación debe
+  admitir esa regla. Terraform sigue limitado a validaciones y planes locales.
+  [Configuración de ramas](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/settings/branches) ·
   [Entornos y revisores](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+- **Wiki.** La opción Wiki está habilitada en el repositorio. El acceso Git
+  autenticado a `.wiki.git` devolvió `Repository not found`. GitHub
+  requiere crear una página inicial en la interfaz web para publicar
+  mediante Git. Las diez páginas están en [la documentación por fases](wiki/Home.md).
+  [Inicialización de la Wiki](https://docs.github.com/en/communities/documenting-your-project-with-wikis/adding-or-editing-wiki-pages)
 
 ## Evidencia de cierre de P4.3
 
