@@ -93,3 +93,20 @@ privadas quedaron fuera de los artefactos.
 | MariaDB | El lector hizo `SELECT` y recibió el error 1142 al intentar `INSERT`. | [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285225473) · [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285225473/artifacts/15319108834) |
 | MongoDB | El lector consultó reseñas y el escritor insertó. Se denegaron la escritura del lector, el borrado por el escritor y su escritura fuera de la colección autorizada. | [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285228144) · [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285228144/artifacts/15320037744) |
 | Redis | La cuenta de catálogo leyó y escribió en la clave autorizada. Las operaciones sobre una clave fuera del alcance y sobre la configuración devolvieron `NOPERM`. | [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285231149) · [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285231149/artifacts/15319613579) |
+
+## Bootstrap de Flux mediante Terraform
+
+La corrida 46291099936 ejecutó el módulo `flux-bootstrap` existente con
+Terraform 1.11.4 y el proveedor fijado en el lockfile. Usó el workspace
+`dev`, estado local temporal, un host Git HTTPS de prueba y un servidor
+k3d en un runner de GitHub. El plan se verificó antes de ejecutarlo y
+contenía exclusivamente la creación de un recurso `flux_bootstrap_git`.
+
+El proveedor escribió `gotk-components.yaml` y `gotk-sync.yaml` en el
+Git temporal. `GitRepository/flux-system` y `Kustomization/flux-system`
+alcanzaron Ready. La revisión `ccb85f5b92714b169f26c8cecba6558820aed971`
+del artefacto coincidió con la cabeza de Git. Los registros verifican la
+eliminación de los contenedores, la red y el volumen del clúster de prueba.
+
+[Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46291099936) ·
+[Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46291099936/artifacts/15322515297)

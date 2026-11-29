@@ -23,15 +23,14 @@ alcance menor. **Pendiente** indica que falta la actividad requerida. La
 matriz de ToDo se cuenta por separado porque repite varios requisitos.
 
 **Corte reconciliado del 29 de noviembre de 2026.** Se verificaron
-**32/40 (80 %)** requisitos. La matriz cuenta las casillas obligatorias
+**33/40 (82,5 %)** requisitos. La matriz cuenta las casillas obligatorias
 del [plan oficial](https://github.com/tuxtter/distributedsystems/blob/main/PLATFORM-MIGRATION-PLAN.md):
 3 + 5 + 5 + 4 + 4 + 6 + 8 + 5. La fase 5, KEDA y Jenkins opcional
 quedan fuera del denominador. La matriz de 39 omitía el bootstrap
 de fase 1, que figura en el plan como P1.4. P1.5 es la validación de
 Terraform en CI. La corrección reasigna los dos identificadores a sus
-casillas oficiales y conserva sus estados: P1.4 parcial y P1.5 comprobado.
-Ese ajuste solo cambió los IDs. El numerador pasó de 31 a 32 con la
-acreditación de P7.6 y el denominador sigue siendo 40.
+casillas oficiales. El numerador llegó a 32 con P7.6 y a 33 con el
+bootstrap de P1.4. El denominador sigue siendo 40.
 
 El 32/40 anterior aparece como agregado en el
 [commit de origen](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/commit/66eb53f), sin inventario nominal.
@@ -41,22 +40,21 @@ Su inclusión en las 32 casillas queda indeterminada. Se contabiliza cada
 una una sola vez a partir de la evidencia, sin sumar sobre el agregado
 anterior. El denominador del ToDo es independiente.
 
-Los cierres con ensayos nuevos son **P1.3** y **P7.6**. Se incorporaron evidencias previas
+Los cierres con ensayos nuevos son **P1.3**, **P1.4** y **P7.6**. Se incorporaron evidencias previas
 de P2.3, P2.4, P3.1, P3.4, P4.2, P6.1–P6.6, P7.8, P8.2 y P8.4 que la
 tabla anterior mantenía como parciales. Para seguir el cierre, este es el
-orden de viabilidad según dependencias y alcance. Llegar a 36/40 (90 %)
+orden de viabilidad según dependencias y alcance. Llegar a 37/40 (92,5 %)
 requiere cuatro cierres adicionales respecto de este corte.
 
 | Prioridad | ID | Evidencia o condición faltante |
 | --- | --- | --- |
-| 1 | P1.4 | Bootstrap con el proveedor Terraform en un clúster aislado y un destino Git autorizado. Requiere autorización específica para ejecutar el bootstrap. Una dispensa expresa modifica el denominador aplicable. |
-| 2 | P4.4 | GitHub rechazó el revisor obligatorio por el plan de facturación. El comentario y la protección de main están verificados. |
-| 3 | P2.2 | VIP MetalLB probada desde un cliente de la red objetivo con el camino de entrada definitivo. El puente Docker ya fue probado. |
-| 4 | P1.2 | Tres VM con miembros etcd sanos antes de retirar el líder y evidencia de servicio posterior. El ensayo k3d ya pasó; la emulación de VM no estabilizó la tercera API. |
-| 5 | P7.1 | Capacidad aislada para el stack de Wazuh y la prueba de enrolamiento por nodo. |
-| 6 | P7.2 | Depende de P7.1. FIM, vulnerabilidades, rootcheck e ingesta de auditoría verificables. |
-| 7 | P7.3 | Depende de P7.1 y P7.2. Entrega de alertas a Grafana o Slack y prueba de reglas de respuesta. |
-| 8 | P8.5 | Corte y retorno verificados en el entorno objetivo y autorización para retirar HAProxy y Keepalived. |
+| 1 | P4.4 | GitHub rechazó el revisor obligatorio por el plan de facturación. El comentario y la protección de main están verificados. |
+| 2 | P2.2 | VIP MetalLB probada desde un cliente de la red objetivo con el camino de entrada definitivo. El puente Docker ya fue probado. |
+| 3 | P1.2 | Tres VM con miembros etcd sanos antes de retirar el líder y evidencia de servicio posterior. El ensayo k3d ya pasó; la emulación de VM no estabilizó la tercera API. |
+| 4 | P7.1 | Capacidad aislada para el stack de Wazuh y la prueba de enrolamiento por nodo. |
+| 5 | P7.2 | Depende de P7.1. FIM, vulnerabilidades, rootcheck e ingesta de auditoría verificables. |
+| 6 | P7.3 | Depende de P7.1 y P7.2. Entrega de alertas a Grafana o Slack y prueba de reglas de respuesta. |
+| 7 | P8.5 | Corte y retorno verificados en el entorno objetivo y autorización para retirar HAProxy y Keepalived. |
 
 | ID | Requisito | Estado | Evidencia y límite |
 | --- | --- | --- | --- |
@@ -64,9 +62,9 @@ requiere cuatro cierres adicionales respecto de este corte.
 | P0.2 | Configuración 12-factor | Comprobado | La API real usó ConfigMap y Secrets. Los hosts SQL, MongoDB, Redis y AMQP vienen del entorno en `application/clients.js` y `application/broker.js`. |
 | P0.3 | Registro y etiquetado | Comprobado | GHCR, etiquetas SHA y semver definidos en [CI](../.github/CI.md) y [Terraform](../infra/terraform/README.md). |
 | P1.1 | Módulos Terraform | Comprobado | Módulos de red, nodos K3s y almacenamiento definidos en `infra/terraform` como referencia de AWS. El aprovisionamiento es una casilla separada. |
-| P1.2 | Tres servidores y etcd HA | Parcial | El quórum en k3d ya tiene evidencia. En [tres VM emuladas](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46240241547) hubo acceso SSH a las tres y API disponible en las primeras dos. Tras perder el líder, etcd dejó de responder a la consulta de miembros y el tercer API no alcanzó readiness. Falta un clúster estable de tres servidores. |
+| P1.2 | Tres servidores y etcd HA | Parcial | El quórum en k3d ya tiene evidencia. En [tres VM emuladas](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46240241547) hubo acceso SSH a las tres y API disponible en las primeras dos. Tras perder el líder, etcd dejó de responder a la consulta de miembros y el tercer API no alcanzó readiness. Una corrida posterior llegó a la escritura tras perder al líder y falló al decodificar el JSON por SSH. La reparación de escape pasó una reproducción local del argumento; la corrida corregida todavía no se incorpora a la acreditación. [Fallo anterior](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46287268027). |
 | P1.3 | Estado remoto con bloqueo y entornos | Comprobado en laboratorio | PostgreSQL temporal persistió estados separados para dev y prod, leídos por un segundo cliente con linajes distintos. Terraform rechazó un plan concurrente sobre dev, permitió el de prod y recuperó dev al liberar el bloqueo. Cero recursos planificados y ningún apply. [46283655619](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46283655619). |
-| P1.4 | Bootstrap de Flux mediante el proveedor Terraform | Parcial | Configuración y validación sin backend en CI. Falta un bootstrap ejecutado o evidencia explícita de la dispensa de fase 1. |
+| P1.4 | Bootstrap de Flux mediante el proveedor Terraform | Comprobado en laboratorio | Terraform creó `flux_bootstrap_git` en k3d. GitRepository y Kustomization reportaron Ready y la revisión aplicada coincidió con el Git HTTPS desechable. [Ejecución y artefacto](EVIDENCIA-RECONCILIACION.md#bootstrap-de-flux-mediante-terraform). |
 | P1.5 | Validaciones Terraform en CI | Comprobado | Fmt, validate, TFLint y Checkov ya habían pasado en el repositorio original [46222380660](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46222380660). Entrega repitió los controles con éxito [46282706012](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282706012). |
 | P2.1 | Base Kustomize y overlays | Comprobado | `clusters/base`, `dev` y `prod`; 41 objetos válidos por overlay. Dev funcionó con Ingress, web, API, worker, ConfigMaps y Services. |
 | P2.2 | Ingress y VIP bare metal | Parcial | Traefik real con TLS y Services. MetalLB L2 probado en el puente Docker del runner; la inspección de dev encontró Traefik con IP del puente Docker y HTTPS publicado solo en loopback. La VIP desde la red objetivo sigue pendiente. |
