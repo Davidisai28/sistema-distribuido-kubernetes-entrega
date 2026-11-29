@@ -37,7 +37,7 @@ resiliencia multinodo y retiro del camino original conservan su estado.
 | P0.2 | Configuración 12-factor | Comprobado | La API real usó ConfigMap y Secrets. Los hosts SQL, MongoDB, Redis y AMQP vienen del entorno en `application/clients.js` y `application/broker.js`. |
 | P0.3 | Registro y etiquetado | Comprobado | GHCR, etiquetas SHA y semver definidos en [CI](../.github/CI.md) y [Terraform](../infra/terraform/README.md). |
 | P1.1 | Módulos Terraform | Comprobado | Módulos de red, nodos K3s y almacenamiento definidos en `infra/terraform` como referencia de AWS. El aprovisionamiento es una casilla separada. |
-| P1.2 | Tres servidores y etcd HA | Pendiente | Dev tiene un único servidor. Requiere capacidad para tres servidores en dominios de fallo adecuados y verificación de quorum. |
+| P1.2 | Tres servidores y etcd HA | Parcial | El quórum en k3d ya tiene evidencia. En [tres VM emuladas](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46240241547) hubo acceso SSH a las tres y API disponible en las primeras dos. Tras perder el líder, etcd dejó de responder a la consulta de miembros y el tercer API no alcanzó readiness. Falta un clúster estable de tres servidores. |
 | P1.3 | Estado remoto con bloqueo y entornos | Parcial | Backend y tfvars de ejemplo para dev y prod. Sin evidencia de backend activo, locking o separación efectiva. |
 | P1.4 | Validaciones Terraform en CI | Parcial | Workflow con fmt, validate, TFLint y Checkov, con validación local previa. Falta evidencia de ejecución remota para la revisión entregada. |
 | P2.1 | Base Kustomize y overlays | Comprobado | `clusters/base`, `dev` y `prod`; 41 objetos válidos por overlay. Dev funcionó con Ingress, web, API, worker, ConfigMaps y Services. |
