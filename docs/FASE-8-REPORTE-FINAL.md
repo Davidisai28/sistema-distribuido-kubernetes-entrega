@@ -23,17 +23,18 @@ alcance menor. **Pendiente** indica que falta la actividad requerida. La
 matriz de ToDo se cuenta por separado porque repite varios requisitos.
 
 **Corte reconciliado del 29 de noviembre de 2026.** Se verificaron
-**31/40 (77.5%)** requisitos. La matriz cuenta las casillas obligatorias
+**31/40 (77,5 %)** requisitos. La matriz cuenta las casillas obligatorias
 del [plan oficial](https://github.com/tuxtter/distributedsystems/blob/main/PLATFORM-MIGRATION-PLAN.md):
 3 + 5 + 5 + 4 + 4 + 6 + 8 + 5. La fase 5, KEDA y Jenkins opcional
-quedan fuera del denominador. El salto de 39 a 40 reincorpora el bootstrap
-de fase 1 como P1.5, sin volver a contar la fase 5 ni renumerar el ID
-histórico P1.4 de CI. Si se confirma la dispensa expresa del bootstrap,
-el denominador aplicable es 39 y el numerador se mantiene en 31.
+quedan fuera del denominador. La matriz de 39 omitía el bootstrap
+de fase 1, que figura en el plan como P1.4. P1.5 es la validación de
+Terraform en CI. La corrección reasigna los dos identificadores a sus
+casillas oficiales y conserva sus estados: P1.4 parcial y P1.5 comprobado.
+El total y el numerador permanecen en 40 y 31, respectivamente.
 
 El 32/40 anterior aparece como agregado en el
 [commit de origen](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/commit/66eb53f), sin inventario nominal.
-P1.4 y P4.1 ya tenían ejecuciones exitosas en el repositorio original y
+P1.5 y P4.1 ya tenían ejecuciones exitosas en el repositorio original y
 figuraban parciales en la tabla histórica que acompañaba ese agregado.
 Su inclusión en las 32 casillas queda indeterminada. Se contabiliza cada
 una una sola vez a partir de la evidencia, sin sumar sobre el agregado
@@ -42,12 +43,14 @@ anterior. El denominador del ToDo es independiente.
 El cierre con ensayo nuevo es **P1.3**. Se incorporaron evidencias previas
 de P2.3, P2.4, P3.1, P3.4, P4.2, P6.1–P6.6, P7.8, P8.2 y P8.4 que la
 tabla anterior mantenía como parciales. Para seguir el cierre, este es el
-orden de viabilidad según dependencias y alcance:
+orden de viabilidad según dependencias y alcance. Un cierre lleva el
+balance a 32/40 (80 %). Llegar a 38/40 (95 %) requiere siete cierres
+respecto de este corte.
 
 | Prioridad | ID | Evidencia o condición faltante |
 | --- | --- | --- |
-| 1 | P1.5 | Confirmación expresa de la dispensa de fase 1 o bootstrap Flux verificable en un destino autorizado. |
-| 2 | P7.6 | Gestión de secretos efectivos mediante SOPS/External Secrets y verificación por rol. El ciclo local SOPS usó material sintético. |
+| 1 | P7.6 | El helper SOPS ya existe. La vía más rápida bajo nuestro control es usarlo con credenciales de una aplicación desechable y comprobar permisos positivos y negativos en MariaDB, MongoDB y Redis. El ciclo previo usó un valor sintético aislado. |
+| 2 | P1.4 | Bootstrap con el proveedor Terraform en un clúster aislado y un destino Git autorizado. Requiere autorización específica para ejecutar el bootstrap. Una dispensa expresa modifica el denominador aplicable. |
 | 3 | P4.4 | GitHub rechazó el revisor obligatorio por el plan de facturación. El comentario y la protección de main están verificados. |
 | 4 | P2.2 | VIP MetalLB probada desde un cliente de la red objetivo con el camino de entrada definitivo. El puente Docker ya fue probado. |
 | 5 | P1.2 | Tres VM con miembros etcd sanos antes de retirar el líder y evidencia de servicio posterior. El ensayo k3d ya pasó; la emulación de VM no estabilizó la tercera API. |
@@ -64,8 +67,8 @@ orden de viabilidad según dependencias y alcance:
 | P1.1 | Módulos Terraform | Comprobado | Módulos de red, nodos K3s y almacenamiento definidos en `infra/terraform` como referencia de AWS. El aprovisionamiento es una casilla separada. |
 | P1.2 | Tres servidores y etcd HA | Parcial | El quórum en k3d ya tiene evidencia. En [tres VM emuladas](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46240241547) hubo acceso SSH a las tres y API disponible en las primeras dos. Tras perder el líder, etcd dejó de responder a la consulta de miembros y el tercer API no alcanzó readiness. Falta un clúster estable de tres servidores. |
 | P1.3 | Estado remoto con bloqueo y entornos | Comprobado en laboratorio | PostgreSQL temporal persistió estados separados para dev y prod, leídos por un segundo cliente con linajes distintos. Terraform rechazó un plan concurrente sobre dev, permitió el de prod y recuperó dev al liberar el bloqueo. Cero recursos planificados y ningún apply. [46283655619](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46283655619). |
-| P1.4 | Validaciones Terraform en CI | Comprobado | Fmt, validate, TFLint y Checkov ya habían pasado en el repositorio original [46222380660](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46222380660). Entrega repitió los controles con éxito [46282706012](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282706012). |
-| P1.5 | Bootstrap de Flux mediante el proveedor Terraform | Parcial | Configuración y validación sin backend en CI. La casilla oficial está antes de fmt/validate y aquí conserva el identificador histórico P1.4 para CI. Falta un bootstrap ejecutado o evidencia explícita de la dispensa de fase 1. |
+| P1.4 | Bootstrap de Flux mediante el proveedor Terraform | Parcial | Configuración y validación sin backend en CI. Falta un bootstrap ejecutado o evidencia explícita de la dispensa de fase 1. |
+| P1.5 | Validaciones Terraform en CI | Comprobado | Fmt, validate, TFLint y Checkov ya habían pasado en el repositorio original [46222380660](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46222380660). Entrega repitió los controles con éxito [46282706012](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282706012). |
 | P2.1 | Base Kustomize y overlays | Comprobado | `clusters/base`, `dev` y `prod`; 41 objetos válidos por overlay. Dev funcionó con Ingress, web, API, worker, ConfigMaps y Services. |
 | P2.2 | Ingress y VIP bare metal | Parcial | Traefik real con TLS y Services. MetalLB L2 probado en el puente Docker del runner; VIP de la red objetivo y reemplazo del camino original pendientes. |
 | P2.3 | Recursos, sondas, HPA, PDB y distribución | Comprobado en laboratorio | Requests, límites y sondas declarados y validados. El escenario multinodo probó distribución, escalado HPA y protección frente a evicción con PDB. [46217947401](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46217947401) · [artefacto 15292133232](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46217947401/artifacts/15292133232). |
