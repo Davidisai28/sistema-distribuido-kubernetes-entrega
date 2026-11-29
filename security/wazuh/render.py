@@ -125,7 +125,7 @@ def configure(base):
     )
     if response_blocks != 1:
         raise ValueError("Expected one upstream active-response block")
-    profile = profile.replace("<log_format>plain</log_format>", "<log_format>json</log_format>")
+    profile = profile.replace("<log_format>plain</log_format>", "<log_format>plain,json</log_format>")
     profile = profile.replace("/var/ossec/etc/sslmanager.cert", "/enrollment-tls/tls.crt")
     profile = profile.replace("/var/ossec/etc/sslmanager.key", "/enrollment-tls/tls.key")
     xml = ElementTree.fromstring(f"<configuration>{profile}</configuration>")

@@ -5,29 +5,49 @@ wazuh_lab() (
   local upstream="$root/wazuh-kubernetes-4.14.10/wazuh"
   local admin_password dashboard_password api_password agent_password grafana_password cluster_key
   local grafana_url dashboard_url marker="parcial3-wazuh-audit-$GITHUB_RUN_ID"
-  local manager=statefulset/wazuh-manager-master
+  local manager=statefulset/wazuh-manager-master manager_pod=pod/wazuh-manager-master-0
   local -a tunnels=()
   wazuh() { kube -n "$ns" "$@"; }
+  manager_exec() {
+    timeout 12s kubectl --kubeconfig "$KUBECONFIG" --context "k3d-$cluster" \
+      --request-timeout=10s -n "$ns" exec "$manager_pod" -c wazuh-manager -- "$@"
+  }
   finish_wazuh() {
     for pid in "${tunnels[@]}"; do kill "$pid" 2>/dev/null || true; done
     wazuh get pods,pvc -o wide > "$evidence/wazuh-estado.txt" 2>&1 || true
     wazuh get events -o wide > "$evidence/wazuh-eventos.txt" 2>&1 || true
+    wazuh get "$manager_pod" -o json |
+      jq '{phase:.status.phase,conditions:.status.conditions,
+           containers:[.status.containerStatuses[]? | {name,state,lastState,restartCount}]}' \
+        > "$evidence/wazuh-estado-manager.json" 2>/dev/null || true
+    mkdir -p "$work"
     {
-      wazuh logs "$manager" -c wazuh-manager --tail=140
-      wazuh exec "$manager" -c wazuh-manager -- sh -ec \
-        '/var/ossec/bin/wazuh-control status; cat /sys/fs/cgroup/memory.events;
-         for file in /var/ossec/logs/ossec.log /var/ossec/logs/ossec.json; do
-           if [ -r "$file" ]; then tail -80 "$file"; fi
-         done'
+      printf '%s\n' '--- Salida del contenedor manager ---'
+      wazuh logs "$manager_pod" -c wazuh-manager --tail=200
+      printf '%s\n' '--- Instancia anterior, si hubo reinicio ---'
+      wazuh logs "$manager_pod" -c wazuh-manager --previous --tail=100
+      printf '%s\n' '--- Logs internos del manager ---'
+      manager_exec sh -c '
+        for file in /var/ossec/logs/ossec.log /var/ossec/logs/ossec.json; do
+          if [ -r "$file" ]; then tail -100 "$file"; fi
+        done'
     } > "$work/wazuh-manager.raw" 2>&1 || true
-    if [[ -f "$work/wazuh-manager.raw" ]]; then
-      sed -e "s/${admin_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
-        -e "s/${api_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
-        -e "s/${agent_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
-        -e "s/${dashboard_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
-        -e "s/${cluster_key:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
-        "$work/wazuh-manager.raw" > "$evidence/wazuh-manager.log"
-    fi
+    {
+      printf '%s\n' '--- Proceso, identidad y permisos del socket ---'
+      manager_exec sh -c '
+        id
+        /var/ossec/bin/wazuh-control status
+        ls -ldn /var/ossec/queue /var/ossec/queue/db /var/ossec/queue/db/wdb
+        [ ! -r /sys/fs/cgroup/memory.events ] || cat /sys/fs/cgroup/memory.events'
+      printf '%s\n' '--- Último resultado del sondeo de Wazuh DB ---'
+      if [[ -s "$work/wazuh-db.last" ]]; then cat "$work/wazuh-db.last"; fi
+    } > "$evidence/wazuh-db-estado.txt" 2>&1 || true
+    sed -e "s/${admin_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
+      -e "s/${api_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
+      -e "s/${agent_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
+      -e "s/${dashboard_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
+      -e "s/${cluster_key:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
+      "$work/wazuh-manager.raw" > "$evidence/wazuh-manager.log"
   }
   trap finish_wazuh EXIT
 
@@ -103,8 +123,6 @@ PY
     --set components.tempo.enabled=false --set components.mimir.enabled=false
   wazuh --request-timeout=8m rollout status statefulset/wazuh-indexer --timeout=7m
   wazuh --request-timeout=8m rollout status "$manager" --timeout=7m
-  wazuh --request-timeout=8m rollout status deployment/wazuh-dashboard --timeout=7m
-  wazuh --request-timeout=5m rollout status daemonset/wazuh-agent --timeout=4m
 
   wait_for() {
     local deadline=$((SECONDS + $1)); shift
@@ -113,11 +131,45 @@ PY
       sleep 5
     done
   }
+  manager_db_ready() {
+    manager_exec sh -ec '
+      if ! /var/ossec/bin/wazuh-control status | grep -Fxq "wazuh-db is running..."; then
+        echo "El proceso wazuh-db no está en ejecución." >&2
+        exit 1
+      fi
+      if [ ! -S /var/ossec/queue/db/wdb ]; then
+        echo "El manager no ha creado /var/ossec/queue/db/wdb." >&2
+        exit 1
+      fi
+      exec /var/ossec/framework/python/bin/python3 -c "$1"
+    ' sh '
+from wazuh.core.wdb import WazuhDBConnection
+db = WazuhDBConnection()
+rows = db.send("global sql select id from agent where id = 0", raw=False)
+if rows != [{"id": 0}]:
+    raise SystemExit("Wazuh DB no devolvió el registro local del manager")
+print("wazuh-db activo, socket Unix disponible y consulta de manager confirmada.")
+' > "$work/wazuh-db.last" 2>&1
+  }
+  if ! wait_for 180 manager_db_ready; then
+    printf '%s\n' 'Wazuh DB no quedó listo en el manager dentro de 180 segundos.' >&2
+    cat "$work/wazuh-db.last" >&2
+    return 1
+  fi
+  cp -- "$work/wazuh-db.last" "$evidence/wazuh-db-listo.txt"
+  cat "$evidence/wazuh-db-listo.txt"
+
+  wazuh --request-timeout=8m rollout status deployment/wazuh-dashboard --timeout=7m
+  wazuh --request-timeout=5m rollout status daemonset/wazuh-agent --timeout=4m
   enrolled() {
-    wazuh exec "$manager" -c wazuh-manager -- /var/ossec/bin/agent_control -l > "$evidence/wazuh-agentes.txt" &&
+    manager_exec /var/ossec/bin/agent_control -l > "$evidence/wazuh-agentes.txt" 2>&1 &&
       grep -Eq 'Name: k3d-.*Active' "$evidence/wazuh-agentes.txt"
   }
-  wait_for 180 enrolled
+  if ! wait_for 180 enrolled; then
+    printf '%s\n' 'Wazuh DB quedó listo, pero el agente no se enroló dentro de 180 segundos.' >&2
+    cat "$evidence/wazuh-agentes.txt" >&2
+    return 1
+  fi
   wazuh --request-timeout=0 port-forward --address 127.0.0.1 svc/dashboard :443     > "$work/dashboard-forward.log" 2>&1 &
   tunnels+=("$!")
   dashboard_responds() {
