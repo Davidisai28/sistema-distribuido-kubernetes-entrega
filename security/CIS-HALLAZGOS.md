@@ -33,7 +33,16 @@ de tres servidores del mismo laboratorio.
 | 5.5.1 | Aplicable. La verificación de procedencia usa Kyverno y firmas Cosign. Comprobar que la admisión funciona en el destino con los paquetes accesibles. |
 | 5.7.1, 5.7.2, 5.7.3, 5.7.4 | Aplicables. Los manifiestos separan namespaces y usan contextos de seguridad. Comprobar inventario desplegado, `RuntimeDefault`, uso del namespace default y excepciones de raíz escribible. |
 
-La prioridad de corrección es comprobar TLS y RBAC en una fuente que el
-escáner pueda consultar, eliminar permisos o tokens que excedan el uso
-documentado y validar las excepciones de raíz escribible con las imágenes
-de datos. P7.4 sigue parcial mientras falte esa evidencia.
+La [ejecución complementaria 46237922376](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46237922376)
+comprobó las rutas de TLS y las tres claves privadas con permisos 0600 y
+propietario root en cada servidor. Verificó la cadena y la IP de los tres
+endpoints. La admisión rechazó un Pod incompatible con `restricted`. Un
+Pod admitido ejecutó con UID 1000, raíz de solo lectura y sin token. Su
+identidad quedó denegada para cinco operaciones, entre ellas lectura de
+Secrets, exec, bindings y emisión de tokens. Los comodines observados
+pertenecen a roles integrados o al controlador de nube de K3s y no hay
+bindings de administrador para la cuenta del catálogo. El
+[artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46237922376/artifacts/15301090073)
+complementa el benchmark original, cuyo recuento se conserva. Las
+excepciones de las cargas de infraestructura se detallan en el
+[perfil de seguridad](README.md#p74--excepciones-de-uid-y-raíz).

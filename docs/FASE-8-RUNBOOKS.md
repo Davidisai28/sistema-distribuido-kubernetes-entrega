@@ -113,6 +113,19 @@ comprobaciones permitidas durante una auditoría son de solo lectura.
   desde varios clientes, datos conciliados, backups retenidos y cierre
   del rollback. Desmontar por capa en un cambio aparte autorizado.
 
+### Evidencia de corte ponderado en laboratorio
+
+La [ejecución 46237918105](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46237918105)
+sirvió en paralelo la página del catálogo desde Compose y un Service de K3s.
+Un CoreDNS autoritativo respondió consultas DNS nuevas para cada solicitud.
+Con pesos de K3s de 0, 25, 50 y 100 %, más reversión, se observaron
+0, 22,50, 48,12, 100 y 0 %. Las 395 lecturas devolvieron HTTP 200 y la
+misma huella de contenido. El
+[artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46237918105/artifacts/15300283319)
+incluye las zonas, pesos, destinos DNS y resultados HTTP. Alcance de lectura
+en un dominio privado del runner. El corte de usuarios y las escrituras del
+entorno objetivo requieren su propia ventana.
+
 ## Evidencia exigida según el entorno
 
 | Fase | Demostrable con la VM actual | Requiere entorno separado |
