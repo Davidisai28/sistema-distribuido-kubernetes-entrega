@@ -3,7 +3,8 @@ wazuh_lab() (
   set -euo pipefail
   local ns=security-monitoring work="$root/wazuh" manifest="$root/wazuh.yaml"
   local upstream="$root/wazuh-kubernetes-4.14.10/wazuh"
-  local admin_password dashboard_password api_password agent_password
+  local admin_password dashboard_password api_password agent_password grafana_password
+  local grafana_url marker="parcial3-wazuh-audit-$GITHUB_RUN_ID"
   local manager=statefulset/wazuh-manager-master
   local -a tunnels=()
   wazuh() { kube -n "$ns" "$@"; }
@@ -19,7 +20,8 @@ wazuh_lab() (
     https://codeload.github.com/wazuh/wazuh-kubernetes/tar.gz/refs/tags/v4.14.10 -o "$work/wazuh.tar.gz"
   printf '%s  %s\n' f6d31fa21b893d930f37e1e810a551e652129e61913dcdb5cb1e9be5917f1ea0 "$work/wazuh.tar.gz" | sha256sum -c -
   tar -xzf "$work/wazuh.tar.gz" -C "$root"
-  python3 security/wazuh/render.py "${upstream%/wazuh}" > "$manifest"
+  python3 security/wazuh/render.py "${upstream%/wazuh}" |
+    sed 's|<frequency>43200</frequency>|<frequency>20</frequency>|' > "$manifest"
   docker build --build-arg WAZUH_PACKAGE_SHA256=873cfec3720a7d7a344afc2c646cf5895a04caa3e4dd7b5124987264f711db94 \
     -t parcial3-wazuh-agent:4.14.10 security/wazuh
   "$k3d" image import -c "$cluster" parcial3-wazuh-agent:4.14.10
@@ -74,6 +76,12 @@ PY
   wazuh create secret tls wazuh-enrollment-tls --cert="$work/enrollment.pem" --key="$work/enrollment-key.pem"
   wazuh create secret generic wazuh-agent-enrollment --from-file="$work/ca.pem" --from-file="$work/authd.pass"
   wazuh apply -f "$manifest"
+  grafana_password=$(openssl rand -hex 20)
+  kube apply -f observability/namespace.yaml
+  kube -n observability create secret generic grafana-admin --from-literal=password="$grafana_password"
+  helm upgrade --install parcial3-observability observability/chart --namespace observability \
+    --kubeconfig "$KUBECONFIG" --kube-context "k3d-$cluster" \
+    --set components.tempo.enabled=false --set components.mimir.enabled=false
   wazuh --request-timeout=8m rollout status statefulset/wazuh-indexer --timeout=7m
   wazuh --request-timeout=8m rollout status "$manager" --timeout=7m
   wazuh --request-timeout=8m rollout status deployment/wazuh-dashboard --timeout=7m
@@ -93,16 +101,66 @@ PY
   wait_for 180 enrolled
   printf '%s\n' 'Manager, indexer y dashboard disponibles; el agente DaemonSet figura conectado.' | tee "$evidence/P7.1.txt"
 
+  kube -n observability --request-timeout=5m rollout status statefulset/grafana --timeout=4m
+  kube -n observability --request-timeout=5m rollout status statefulset/loki --timeout=4m
+  kube -n observability --request-timeout=5m rollout status daemonset/otel-agent --timeout=4m
+  kube -n observability --request-timeout=0 port-forward --address 127.0.0.1 svc/grafana :3000 > "$work/grafana-forward.log" 2>&1 &
+  tunnels+=("$!")
+  grafana_address() {
+    grafana_url=$(sed -nE 's|^Forwarding from (127[.]0[.]0[.]1:[0-9]+).*|http://\1|p' "$work/grafana-forward.log" | head -1)
+    [[ -n "$grafana_url" ]]
+  }
+  wait_for 30 grafana_address
+
   # Enviar una transacción de lectura que el API debe rechazar por RBAC.
-  wazuh get secret audit-probe --as=parcial3-wazuh-audit >"$work/audit-denial.log" 2>&1 && return 1
+  wazuh get secret audit-probe --as="$marker" >"$work/audit-denial.log" 2>&1 && return 1
   grep -qi forbidden "$work/audit-denial.log"
   audit_alert() {
     wazuh exec "$manager" -c wazuh-manager -- cat /var/ossec/logs/alerts/alerts.json |
-      jq -cs 'map(select(.rule.id == "110101" and .data.user.username == "parcial3-wazuh-audit")) |
+      jq -cs --arg marker "$marker" 'map(select(.rule.id == "110101" and ((.data.impersonatedUser.username // .data.user.username) == $marker))) |
         map({regla:.rule.id, agente:.agent.name, codigo:.data.responseStatus.code, hora:.timestamp}) |
         select(length > 0)' > "$evidence/wazuh-auditoria.json"
   }
   wait_for 150 audit_alert
   printf '%s\n' 'Evento RBAC real consumido desde el audit.log de K3s y procesado por la regla 110101.' |
     tee "$evidence/wazuh-auditoria.txt"
+
+  grafana_query() {
+    curl -fsS --max-time 8 -u "admin:$grafana_password" "$grafana_url/api/dashboards/uid/parcial3-wazuh" |
+      jq -e '{uid:.dashboard.uid, titulo:.dashboard.title}' > "$evidence/wazuh-grafana-dashboard.json" &&
+    curl -fsSG --max-time 8 -u "admin:$grafana_password" \
+      --data-urlencode "query={k8s_namespace_name=\"$ns\"} |= \"$marker\"" \
+      --data-urlencode 'limit=15' "$grafana_url/api/datasources/proxy/uid/loki/loki/api/v1/query_range" |
+      jq -e '{stream_count:(.data.result | length), line_count:([.data.result[].values[]]|length)} |
+        select(.line_count > 0)' > "$evidence/wazuh-grafana-alerta.json"
+  }
+  wait_for 180 grafana_query
+  wazuh exec "$manager" -c wazuh-manager -- sh -ec \
+    'grep -Eq "<active-response><disabled>yes</disabled></active-response>" /var/ossec/etc/ossec.conf'
+  printf '%s\n' 'La alerta de auditoría está disponible en Grafana mediante el datasource Loki; respuesta activa deshabilitada.' |
+    tee "$evidence/P7.3.txt"
+
+  agent_module_started() {
+    wazuh exec daemonset/wazuh-agent -- sh -ec \
+      'grep -Ei "rootcheck.*starting|rootcheck.*ending" /var/ossec/logs/ossec.log &&
+       grep -Ei "syscheck.*ending.*scan" /var/ossec/logs/ossec.log' \
+      > "$evidence/wazuh-agente-modulos.txt"
+  }
+  wait_for 120 agent_module_started
+  printf '\n# cambio benigno para verificar FIM en la corrida %s\n' "$GITHUB_RUN_ID" >> "$root/wazuh-k3s.yaml"
+  fim_alert() {
+    wazuh exec "$manager" -c wazuh-manager -- cat /var/ossec/logs/alerts/alerts.json |
+      jq -cs 'map(select(.syscheck.path == "/host/etc/rancher/k3s/config.yaml" and .syscheck.event == "modified")) |
+        map({regla:.rule.id, agente:.agent.name, ruta:.syscheck.path, evento:.syscheck.event}) |
+        select(length > 0)' > "$evidence/wazuh-fim.json"
+  }
+  wait_for 150 fim_alert
+  vulnerability_started() {
+    wazuh exec "$manager" -c wazuh-manager -- sh -ec \
+      'grep -Ei "vulnerability-scanner.*started|vulnerability-scanner.*starting" /var/ossec/logs/ossec.log' \
+      > "$evidence/wazuh-vulnerabilidades.txt"
+  }
+  wait_for 150 vulnerability_started
+  printf '%s\n' 'FIM detectó un cambio de archivo, rootcheck ejecutó su análisis y el módulo de vulnerabilidades arrancó; auditoría K3s recibida.' |
+    tee "$evidence/wazuh-deteccion-parcial.txt"
 )
