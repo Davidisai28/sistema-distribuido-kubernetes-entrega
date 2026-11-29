@@ -1,8 +1,5 @@
 # Sourced by k3s-ha-lab.sh on a GitHub-hosted runner.
-rabbitmq_lab() (
-  set -euo pipefail
-  local ns=parcial3-prod forward_pid='' leader failed_node pod
-  trap 'if [[ -n "$forward_pid" ]]; then kill "$forward_pid" 2>/dev/null || true; wait "$forward_pid" 2>/dev/null || true; fi' EXIT
+rabbit_setup() {
   local operator=https://github.com/rabbitmq/cluster-operator/releases/download/v2.19.0/cluster-operator.yml
   kube apply --server-side -f "$operator"
   kube wait --for=condition=Established crd/rabbitmqclusters.rabbitmq.com --timeout=90s
@@ -26,27 +23,39 @@ yaml.safe_dump_all(manifests, sys.stdout)
     sleep 2
   done
   kube -n "$ns" --request-timeout=250s rollout status statefulset/rabbitmq-server --timeout=240s
-  rabbit_snapshot() { kube -n "$ns" get pods,pvc -o json > "$evidence/$1.json"; }
-  rabbit_forward() {
-    if [[ -n "$forward_pid" ]]; then
-      kill "$forward_pid" 2>/dev/null || true
-      wait "$forward_pid" 2>/dev/null || true
-    fi
-    kubectl --kubeconfig "$KUBECONFIG" --context "k3d-$cluster" -n "$ns" \
-      port-forward --address 127.0.0.1 "pod/$1" 15672:15672 5672:5672 \
-      > "$evidence/port-forward-$1.log" 2>&1 &
-    forward_pid=$!
-    for attempt in {1..30}; do
-      kill -0 "$forward_pid"
-      if grep -Fq 'Forwarding from 127.0.0.1:5672' "$evidence/port-forward-$1.log"; then return; fi
-      sleep 1
-    done
-    return 1
-  }
-  rabbit_client() { timeout 120 node .github/scripts/rabbitmq-lab.cjs "$@"; }
+}
+
+rabbit_snapshot() { kube -n "$ns" get pods,pvc -o json > "$evidence/$1.json"; }
+rabbit_forward() {
+  if [[ -n "$forward_pid" ]]; then
+    kill "$forward_pid" 2>/dev/null || true
+    wait "$forward_pid" 2>/dev/null || true
+  fi
+  kubectl --kubeconfig "$KUBECONFIG" --context "k3d-$cluster" -n "$ns" \
+    port-forward --address 127.0.0.1 "pod/$1" 15672:15672 5672:5672 \
+    > "$evidence/port-forward-$1.log" 2>&1 &
+  forward_pid=$!
+  for attempt in {1..30}; do
+    kill -0 "$forward_pid"
+    if grep -Fq 'Forwarding from 127.0.0.1:5672' "$evidence/port-forward-$1.log"; then return; fi
+    sleep 1
+  done
+  return 1
+}
+rabbit_client() { timeout 120 node .github/scripts/rabbitmq-lab.cjs "$@"; }
+
+rabbit_credentials() {
   export RABBIT_USER RABBIT_PASSWORD LAB_RUN_ID="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
   RABBIT_USER=$(kube -n "$ns" get secret rabbitmq-default-user -o jsonpath='{.data.username}' | base64 -d)
   RABBIT_PASSWORD=$(kube -n "$ns" get secret rabbitmq-default-user -o jsonpath='{.data.password}' | base64 -d)
+}
+
+rabbitmq_lab() (
+  set -euo pipefail
+  local ns=parcial3-prod forward_pid='' leader failed_node pod
+  trap 'if [[ -n "$forward_pid" ]]; then kill "$forward_pid" 2>/dev/null || true; wait "$forward_pid" 2>/dev/null || true; fi' EXIT
+  rabbit_setup
+  rabbit_credentials
   rabbit_snapshot before
   rabbit_forward rabbitmq-server-0
   rabbit_client seed | tee -a "$evidence/messages.txt"

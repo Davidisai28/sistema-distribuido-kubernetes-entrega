@@ -22,18 +22,20 @@ STAGES = ((1, 1, 20), (3, 5, 30), (5, 5, 60))
 POLL = 5
 
 
-def make_plan(path, users, ramp, duration):
+def make_plan(path, users, ramp, duration, *, on_sample_error="stoptestnow", interval_ms=None):
     tree = ET.parse(PLAN)
     for name, value in {
         "ThreadGroup.num_threads": users,
         "ThreadGroup.ramp_time": ramp,
         "ThreadGroup.duration": duration,
-        "ThreadGroup.on_sample_error": "stoptestnow",
+        "ThreadGroup.on_sample_error": on_sample_error,
         "HTTPSampler.domain": "127.0.0.1",
         "HTTPSampler.port": "${__P(port,18084)}",
         "HTTPSampler.follow_redirects": "false",
     }.items():
         tree.find(f".//*[@name='{name}']").text = str(value)
+    if interval_ms is not None:
+        tree.find(".//*[@name='ConstantTimer.delay']").text = str(interval_ms)
     sampler = tree.find(".//HTTPSamplerProxy")
     for name in ("connect_timeout", "response_timeout"):
         ET.SubElement(sampler, "stringProp", name=f"HTTPSampler.{name}").text = "3000"

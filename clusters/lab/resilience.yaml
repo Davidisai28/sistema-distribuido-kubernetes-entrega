@@ -1,0 +1,124 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog-sql
+spec:
+  clusterIP: None
+  selector:
+    app: catalog-sql
+  ports:
+  - port: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: catalog-sql
+spec:
+  serviceName: catalog-sql
+  replicas: 1
+  selector:
+    matchLabels: {app: catalog-sql}
+  template:
+    metadata:
+      labels: {app: catalog-sql}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: "@STABLE_NODE@"
+      containers:
+      - name: mariadb
+        image: mariadb:11.4.8
+        env:
+        - {name: MARIADB_DATABASE, value: catalog}
+        - {name: MARIADB_USER, value: catalog}
+        - name: MARIADB_PASSWORD
+          valueFrom:
+            secretKeyRef: {name: catalog-lab, key: DB_PASSWORD}
+        - name: MARIADB_ROOT_PASSWORD
+          valueFrom:
+            secretKeyRef: {name: catalog-lab, key: MARIADB_ROOT_PASSWORD}
+        readinessProbe:
+          exec:
+            command: [healthcheck.sh, --connect, --innodb_initialized]
+          periodSeconds: 3
+        resources:
+          requests: {cpu: 100m, memory: 192Mi}
+          limits: {memory: 512Mi}
+        volumeMounts:
+        - {name: schema, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+        - {name: data, mountPath: /var/lib/mysql}
+      volumes:
+      - name: schema
+        configMap: {name: catalog-schema}
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes: [ReadWriteOnce]
+      storageClassName: local-path
+      resources:
+        requests: {storage: 1Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-api
+spec:
+  replicas: 3
+  minReadySeconds: 5
+  selector:
+    matchLabels: {app: catalog-api}
+  template:
+    metadata:
+      labels: {app: catalog-api}
+    spec:
+      automountServiceAccountToken: false
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels: {app: catalog-api}
+            topologyKey: kubernetes.io/hostname
+      containers:
+      - name: api
+        image: parcial3-resilience-api:lab
+        imagePullPolicy: Never
+        env:
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef: {name: catalog-lab, key: DB_PASSWORD}
+        - name: AMQP_USER
+          valueFrom:
+            secretKeyRef: {name: catalog-lab, key: AMQP_USER}
+        - name: AMQP_PASSWORD
+          valueFrom:
+            secretKeyRef: {name: catalog-lab, key: AMQP_PASSWORD}
+        - {name: API_PREFIX, value: /api}
+        - {name: DB_HOST, value: catalog-sql}
+        - {name: DB_NAME, value: catalog}
+        - {name: DB_USER, value: catalog}
+        - {name: AMQP_HOST, value: rabbitmq.parcial3-prod.svc.cluster.local}
+        - {name: MONGO_HOST, value: 127.0.0.1}
+        - {name: MONGO_DB, value: catalog}
+        - {name: MONGO_USER, value: unused}
+        - {name: MONGO_PASSWORD, value: unused}
+        - {name: REDIS_HOST, value: 127.0.0.1}
+        - {name: OTEL_SDK_DISABLED, value: "true"}
+        readinessProbe:
+          httpGet: {path: /api/readyz, port: 8080}
+          periodSeconds: 2
+        resources:
+          requests: {cpu: 80m, memory: 96Mi}
+          limits: {memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog-api
+spec:
+  type: NodePort
+  selector:
+    app: catalog-api
+  ports:
+  - port: 8080
+    nodePort: 30084

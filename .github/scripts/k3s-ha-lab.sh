@@ -69,13 +69,17 @@ run() {
   local scenario=${LAB_SCENARIO:-quorum}
   local image=rancher/k3s:v1.32.13-k3s1
   local disabled=traefik,servicelb,metrics-server,local-storage
-  local -a cis_args=()
+  local -a scenario_args=()
   case "$scenario" in
     quorum|topology) ;;
     rabbitmq) disabled=traefik,servicelb,metrics-server ;;
+    resilience)
+      disabled=traefik,servicelb,metrics-server
+      scenario_args=(--port '127.0.0.1:18084:30084@server:0')
+      ;;
     cis)
       image=rancher/k3s:v1.29.15-k3s1
-      cis_args=(
+      scenario_args=(
         --volume "$PWD/security/k3s-audit-policy.yaml:/etc/rancher/k3s/audit-policy.yaml:ro@server:*"
         --k3s-arg '--secrets-encryption@server:*'
         --k3s-arg '--kube-apiserver-arg=anonymous-auth=false@server:*'
@@ -106,11 +110,11 @@ run() {
     --image "$image" --servers-memory 2g \
     --api-port 127.0.0.1:19443 --timeout 240s \
     --kubeconfig-update-default=false --kubeconfig-switch-context=false \
-    --k3s-arg "--disable=$disabled@server:*" "${cis_args[@]}"
+    --k3s-arg "--disable=$disabled@server:*" "${scenario_args[@]}"
   "$k3d" kubeconfig get "$cluster" > "$KUBECONFIG"
   kube wait --for=condition=Ready nodes --all --timeout=150s
   kube get nodes -o wide | tee "$evidence/nodes-before.txt"
-  if [[ "$scenario" == rabbitmq || "$scenario" == cis ]]; then
+  if [[ "$scenario" == rabbitmq || "$scenario" == cis || "$scenario" == resilience ]]; then
     source ".github/scripts/$scenario-lab.sh"
     "${scenario}_lab"
     return

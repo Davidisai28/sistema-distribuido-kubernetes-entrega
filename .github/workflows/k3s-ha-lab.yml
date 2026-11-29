@@ -12,21 +12,22 @@ on:
           - topology
           - rabbitmq
           - cis
+          - resilience
 permissions:
   contents: read
 jobs:
   quorum:
     runs-on: ubuntu-24.04
-    timeout-minutes: 22
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Install AMQP client from application lockfile
-        if: inputs.scenario == 'rabbitmq'
+        if: inputs.scenario == 'rabbitmq' || inputs.scenario == 'resilience'
         run: npm --prefix application ci --ignore-scripts
       - name: Run selected K3s lab scenario
-        timeout-minutes: 18
+        timeout-minutes: ${{ inputs.scenario == 'resilience' && 30 || 18 }}
         env:
           LAB_SCENARIO: ${{ inputs.scenario }}
         run: bash .github/scripts/k3s-ha-lab.sh run

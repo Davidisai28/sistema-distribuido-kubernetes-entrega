@@ -142,6 +142,58 @@ réplicas web Ready. Registrar UID y T0; observar la nueva réplica y
 retirar el experimento al terminar la observación.
 [Documentación PodChaos](https://chaos-mesh.org/docs/simulate-pod-chaos-on-kubernetes/)
 
+Para medir bajo carga, preparar la variante acotada del plan JMeter ya
+existente:
+
+```bash
+python3 docs/phase8-resilience-slo.py prepare "$RUNNER_TEMP/resilience.jmx"
+jmeter -n -t "$RUNNER_TEMP/resilience.jmx" -Jport=18084 \
+  -Jjmeter.save.saveservice.output_format=csv \
+  -Jjmeter.save.saveservice.timestamp_format=ms \
+  -Jjmeter.save.saveservice.print_field_names=true -l "$RUNNER_TEMP/resilience.jtl"
+```
+
+El puerto debe apuntar a una entrada estable del laboratorio que siga
+accesible al perder el nodo elegido. Registrar en UTC (epoch en ms) tres
+ventanas sin solapamiento: baseline, PodChaos y caída de nodo. Ejecutar un
+solo fallo a la vez, conservar evidencia del mecanismo de inyección y
+confirmar la recuperación antes de empezar el siguiente ensayo.
+
+```bash
+python3 docs/phase8-resilience-slo.py report "$RUNNER_TEMP/resilience.jtl" \
+  --baseline "$BASE_START_MS" "$BASE_END_MS" \
+  --pod "$POD_START_MS" "$POD_END_MS" \
+  --node "$NODE_START_MS" "$NODE_END_MS"
+```
+
+El informe exige 100 muestras como mínimo en cada ventana, cuenta los
+errores de transporte como indisponibilidad desde el cliente y compara
+los resultados con los umbrales de disponibilidad y latencia. Conservar
+el CSV, el informe y los eventos del ensayo junto con el SHA de la corrida.
+
+#### Ejecución automatizada de P8.2
+
+El [workflow K3s](../.github/workflows/k3s-ha-lab.yml) ofrece el escenario
+manual `resilience`. Usa el endpoint real `/api/products/cheapest` y
+el esquema de catálogo de MariaDB. La entrada NodePort y el SQL se
+mantienen en un nodo sano. RabbitMQ usa tres brokers con PVC
+`local-path`, con una cola quorum para verificar mensajes confirmados.
+
+JMeter carga continuamente las cinco ventanas: línea base, fallo de
+Pod, después del Pod, fallo y recuperación del nodo, y después del nodo.
+PodChaos elimina una réplica concreta de la API. Chaosd envía SIGKILL a
+K3s dentro del namespace de PID de un único nodo k3d. El ensayo requiere
+verificar que el contenedor del nodo se detuvo y que Kubernetes perdió
+su condición Ready. Luego comprueba el retorno del nodo y el quorum.
+Tras medir carga, reinicia MariaDB en su mismo PVC y compara la respuesta
+canónica. El artefacto `k3s-ha-<run>-<intento>` guarda el JTL, el informe
+SLO, pruebas de inyección y recuperación, datos comparados, mensajes
+confirmados y vínculos PVC/PV.
+
+Este escenario cubre el catálogo SQL y un broker que pierde su nodo.
+La clase local conserva los datos en el mismo nodo. MongoDB, Redis,
+el worker y la reanexión CSI entre nodos quedan fuera de esta corrida.
+
 Los objetivos vigentes son **99 % de disponibilidad** y **95 % de
 solicitudes de API en 250 ms o menos**, en 30 días. Evaluar los
 numeradores y denominadores por ventana con las reglas del proyecto.
