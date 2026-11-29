@@ -1,0 +1,29 @@
+name: Quórum de K3s en tres máquinas virtuales
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quorum:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        persist-credentials: false
+    - name: Install virtual machine tools
+      timeout-minutes: 5
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+    - name: Provision servers and verify quorum
+      timeout-minutes: 19
+      run: bash .github/scripts/k3s-vm-lab.sh
+    - name: Upload evidence
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: k3s-vm-${{ github.run_id }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/parcial3-vm-ha/evidence/
+        if-no-files-found: error
+        retention-days: 7
