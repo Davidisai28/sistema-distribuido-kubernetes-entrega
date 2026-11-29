@@ -1,5 +1,5 @@
 name: Laboratorio aislado de K3s
-run-name: Laboratorio aislado de K3s · ejecución ${{ github.run_number }}
+run-name: Laboratorio aislado de K3s · ${{ inputs.scenario }} · ejecución ${{ github.run_number }}
 on:
   workflow_dispatch:
     inputs:
@@ -30,6 +30,13 @@ jobs:
       - name: Install AMQP client from application lockfile
         if: inputs.scenario == 'rabbitmq' || inputs.scenario == 'resilience'
         run: npm --prefix application ci --ignore-scripts
+      - name: Reserve disk space for three MongoDB members
+        if: inputs.scenario == 'datos-mongo' && runner.environment == 'github-hosted'
+        timeout-minutes: 3
+        run: |
+          df -h /var/lib/docker
+          sudo rm -rf -- /usr/local/lib/android
+          df -h /var/lib/docker
       - name: Run selected K3s lab scenario
         timeout-minutes: ${{ (inputs.scenario == 'resilience' || startsWith(inputs.scenario, 'datos-')) && 30 || 18 }}
         env:

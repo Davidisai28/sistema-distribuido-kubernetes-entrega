@@ -20,6 +20,7 @@ spec:
         matchLabels:
           app.kubernetes.io/name: catalog-galera
     ports:
+    - {port: 3306}
     - {port: 4444}
     - {port: 4567}
     - {port: 4567, protocol: UDP}

@@ -2,7 +2,7 @@
 data_operators_lab() (
   set -euo pipefail
   local engine=$1 ns=parcial3-data-lab dir=clusters/platform/data-operators
-  local chart_ns=default selector client_image leader failed_node='' new_leader
+  local chart_ns=default selector='' client_image leader failed_node='' new_leader
   local marker="p24-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
   local root_pass reader_pass monitor_pass proxy_pass writer_pass restore_pass
   local redis_pass sentinel_pass app_pass
@@ -17,8 +17,16 @@ data_operators_lab() (
     lab get pods,pvc,sts,svc -o wide > "$evidence/data-objects.txt" 2>&1 || true
     lab get events -o wide > "$evidence/data-events.txt" 2>&1 || true
     kube -n "$chart_ns" get pods,events -o wide > "$evidence/operator-events.txt" 2>&1 || true
-    kube -n "$chart_ns" logs -l app.kubernetes.io/instance="$chart_ns" --all-containers \
-      --tail=80 --prefix > "$evidence/operator.log" 2>&1 || true
+    for deployment in $(kube -n "$chart_ns" get deployments -o name); do
+      kube -n "$chart_ns" logs "$deployment" --all-containers --tail=80 --prefix || true
+    done > "$evidence/operator.log" 2>&1
+    for pod in $(lab get pods -l "$selector" -o name); do
+      lab logs "$pod" --all-containers --tail=60 --prefix || true
+      if [[ "$engine" == galera ]]; then
+        lab logs "$pod" -c mariadb --previous --tail=60 --prefix || true
+      fi
+    done > "$evidence/data-members.log" 2>&1
+    df -h /var/lib/docker > "$evidence/disk-after.txt"
   ' EXIT
 
   retry() {
@@ -97,8 +105,7 @@ data_operators_lab() (
       selector=app.kubernetes.io/name=catalog-galera
       client_image=mariadb:11.4.8
       chart mariadb-operator-crds oci://ghcr.io/mariadb-operator/charts/mariadb-operator-crds --version 26.10.2
-      chart mariadb-operator oci://ghcr.io/mariadb-operator/charts/mariadb-operator --version 26.10.2 \
-        --set 'extraEnv[0].name=WATCH_NAMESPACE' --set "extraEnv[0].value=$ns"
+      chart mariadb-operator oci://ghcr.io/mariadb-operator/charts/mariadb-operator --version 26.10.2
       root_pass=$(random_password); reader_pass=$(random_password)
       monitor_pass=$(random_password); proxy_pass=$(random_password)
       lab create secret generic catalog-galera-credentials --from-literal=root-password="$root_pass" \
