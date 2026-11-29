@@ -73,6 +73,7 @@ run() {
   local -a scenario_args=()
   case "$scenario" in
     quorum|topology) ;;
+    flux) servers=1; memory=3g ;;
     corte-dns)
       scenario_args=(--port "127.0.0.3:18880:30088@server:0")
       ;;
@@ -138,6 +139,11 @@ run() {
   "$k3d" kubeconfig get "$cluster" > "$KUBECONFIG"
   kube wait --for=condition=Ready nodes --all --timeout=150s
   kube get nodes -o wide | tee "$evidence/nodes-before.txt"
+  if [[ "$scenario" == flux ]]; then
+    source .github/scripts/flux-bootstrap-lab.sh
+    flux_bootstrap_lab
+    return
+  fi
   if [[ "$scenario" == wazuh ]]; then
     source .github/scripts/wazuh-lab.sh
     wazuh_lab
