@@ -16,7 +16,7 @@ accel=tcg
 cpu=max
 printf 'sha=%s run=%s acceleration=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$accel" > "$evidence/preflight.txt"
 ssh-keygen -q -t ed25519 -N '' -f "$root/key"
-ssh_opts=(-o BatchMode=yes -o ConnectTimeout=4 -o StrictHostKeyChecking=accept-new
+ssh_opts=(-o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new
   -o "UserKnownHostsFile=$root/known-hosts" -i "$root/key")
 
 cleanup() {
@@ -98,7 +98,7 @@ done
 
 token=$(openssl rand -hex 24)
 for i in 1 2 3; do
-  await 220 guest "$i" true
+  await 420 guest "$i" true
   timeout 100 scp "${ssh_opts[@]}" "$root/k3s" "$root/etcdctl" "ubuntu@$(guest_ip "$i"):/tmp/"
   guest "$i" 'sudo install -m 755 /tmp/k3s /tmp/etcdctl /usr/local/bin; sudo mkdir -p /etc/rancher/k3s'
   {
@@ -117,7 +117,7 @@ KillMode=process
 [Install]
 WantedBy=multi-user.target
 UNIT
-  await 180 guest "$i" 'sudo k3s kubectl --request-timeout=5s get --raw=/readyz'
+  await 220 guest "$i" 'sudo k3s kubectl --request-timeout=8s get --raw=/readyz'
   guest "$i" 'cat /proc/sys/kernel/random/boot_id; cat /etc/hostname; systemd-detect-virt' > "$evidence/identity-$i.txt"
 done
 [[ $(awk 'FNR==1 {print}' "$evidence"/identity-*.txt | sort -u | wc -l) == 3 ]]
@@ -165,7 +165,7 @@ await 90 patch_during
 kube "$survivor" -n parcial3-quorum get configmap evidence -o json > "$evidence/api-during.json"
 etcd "$survivor" endpoint status -w json > "$evidence/etcd-during.json"
 start "$leader"
-await 180 guest "$leader" true
+await 300 guest "$leader" true
 await 180 kube "$leader" get --raw=/readyz
 kube "$survivor" wait --for=condition=Ready nodes --all --timeout=100s --request-timeout=105s
 kube "$leader" -n parcial3-quorum get configmap evidence -o json | tee "$evidence/api-after.json" |
