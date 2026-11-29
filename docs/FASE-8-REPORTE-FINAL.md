@@ -62,12 +62,12 @@ resiliencia multinodo y retiro del camino original conservan su estado.
 | P7.1 | Wazuh completo y agentes | Parcial | Render y manifiestos preparados. Sin despliegue ni enrolamiento en `parcial3-dev`. |
 | P7.2 | FIM, vulnerabilidades, alertas y auditoría de K3s | Pendiente | Política y agente versionados. Sin eventos reales recibidos por Wazuh. |
 | P7.3 | Integración Wazuh con Grafana/Slack | Pendiente | Regla y dashboard preparados, sin entrega ni prueba de respuesta activa. |
-| P7.4 | Hardening, RBAC y CIS | Parcial | Pod Security `restricted`, API sin token y pruebas RBAC reales. Galera requiere raíz escribible y no se ejecutó un benchmark CIS. |
+| P7.4 | Hardening, RBAC y CIS | Comprobado en laboratorio | Benchmark kube-bench y comprobación complementaria de TLS, admisión `restricted`, UID no root, raíz de solo lectura y RBAC mínimo del catálogo. [Hallazgos y evidencias](../security/CIS-HALLAZGOS.md). |
 | P7.5 | TLS en el Ingress | Comprobado | cert-manager emitió certificado, CA y hostname verificados con TLS 1.3 en Traefik. mTLS es opcional. |
 | P7.6 | Usuarios mínimos y gestión de secretos | Parcial | Jobs asignan cuentas por rol y se comprobó acceso real vía aplicación. Secrets fuera de Git y helper SOPS listo. Sin reconciliación de SOPS/External Secrets ni cobertura negativa completa por rol. |
 | P7.7 | Autenticación y rate limit | Comprobado | HTTP 401 sin credenciales o con contraseña inválida, 200 válido, 17 respuestas 429 y recuperación posterior. |
 | P7.8 | Seguridad de cadena de suministro | Parcial | Trivy, Dependabot y plantilla cosign/Kyverno. Falta firma y validación de admisión sobre un digest remoto. |
-| P8.1 | Paralelo, migración gradual y rollback | Parcial | Ensayo HTTP local real en cinco etapas con ambos backends. Sin DNS ponderado real, tráfico de usuarios ni migración de datos. |
+| P8.1 | Paralelo, migración gradual y rollback | Comprobado en laboratorio | Compose y K3s atendieron 395 lecturas HTTP mediante DNS autoritativo ponderado, con promoción gradual y reversión. [Alcance y evidencia](FASE-8-RUNBOOKS.md#evidencia-de-corte-ponderado-en-laboratorio). |
 | P8.2 | Resiliencia Kubernetes y SLO | Parcial | Reanudación real tras recrear cuatro pods en secuencia; sin Chaos Mesh/Litmus, caída de nodo, presión sostenida ni medición de SLO. |
 | P8.3 | Respaldo y restauración | Comprobado | Restauraciones de productos MariaDB, reseñas e índices MongoDB y topología RabbitMQ en destinos separados lógicamente. También se comprobó un RDB en un pod independiente. Alcance de muestra; no cubre restauración integral. |
 | P8.4 | Runbooks operativos | Parcial | Guías de despliegue, rollback y respaldos; este reporte reúne los puntos de partida de incidentes restantes. Pérdida de nodo, backlog sostenido y respuesta de seguridad siguen sin ensayo dedicado. |
