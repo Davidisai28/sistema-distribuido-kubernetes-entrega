@@ -158,7 +158,10 @@ data_operators_lab() (
     lab get pods -l "$selector" -o json | jq -e '.items | length == 3 and
       all(.[]; any(.status.conditions[]?; .type == "Ready" and .status == "True"))' >/dev/null
   }
-  retry 240 data_ready
+  local ready_timeout=240
+  # MongoDBCommunity starts members serially. Cold pulls took nearly five minutes.
+  if [[ "$engine" == mongo ]]; then ready_timeout=420; fi
+  retry "$ready_timeout" data_ready
   case "$engine" in
     galera)
       lab apply -f "$dir/proxysql.yaml"
