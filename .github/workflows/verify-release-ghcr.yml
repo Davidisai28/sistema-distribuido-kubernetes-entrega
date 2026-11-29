@@ -54,11 +54,13 @@ jobs:
               component, reference = line.split()
               repo, digest = reference.removeprefix("ghcr.io/").split("@")
               query = urllib.parse.urlencode({"service": "ghcr.io", "scope": f"repository:{repo}:pull"})
+              stage = "token exchange"
               try:
                   request = urllib.request.Request(f"https://ghcr.io/token?{query}", headers={"Authorization": f"Basic {auth}"})
                   with opener.open(request, timeout=12) as response:
                       data = json.load(response)
                   token = data.get("token") or data["access_token"]
+                  stage = "manifest HEAD"
                   request = urllib.request.Request(
                       f"https://ghcr.io/v2/{repo}/manifests/{digest}", method="HEAD",
                       headers={"Authorization": f"Bearer {token}", "Accept": ", ".join((
@@ -73,11 +75,11 @@ jobs:
                           raise ValueError("GHCR did not return the expected digest")
                   print(f"{component}: pull access confirmed for {digest}")
               except urllib.error.HTTPError as error:
-                  print(f"{component}: GHCR returned HTTP {error.code}")
+                  print(f"{component}: GHCR {stage} returned HTTP {error.code}")
                   denied |= error.code in (401, 403, 404)
                   failed = True
               except (urllib.error.URLError, TimeoutError, ValueError, KeyError):
-                  print(f"{component}: registry unavailable or digest not confirmed")
+                  print(f"{component}: GHCR {stage} unavailable or digest not confirmed")
                   failed = True
           if denied:
               print("Check each package: Package settings → Manage Actions access → add this repository with Read access.")
