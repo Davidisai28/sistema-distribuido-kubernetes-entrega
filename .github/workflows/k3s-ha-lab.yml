@@ -11,6 +11,7 @@ on:
           - quorum
           - topology
           - metallb
+          - corte-dns
           - datos-galera
           - datos-mongo
           - datos-redis

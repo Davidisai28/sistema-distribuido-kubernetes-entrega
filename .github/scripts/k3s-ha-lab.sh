@@ -72,6 +72,9 @@ run() {
   local -a scenario_args=()
   case "$scenario" in
     quorum|topology) ;;
+    corte-dns)
+      scenario_args=(--port "127.0.0.3:18880:30088@server:0")
+      ;;
     metallb)
       disabled=servicelb,metrics-server,local-storage
       scenario_args=(--subnet 172.29.240.0/24)
@@ -119,6 +122,11 @@ run() {
   "$k3d" kubeconfig get "$cluster" > "$KUBECONFIG"
   kube wait --for=condition=Ready nodes --all --timeout=150s
   kube get nodes -o wide | tee "$evidence/nodes-before.txt"
+  if [[ "$scenario" == corte-dns ]]; then
+    source .github/scripts/dns-cutover-lab.sh
+    dns_cutover_lab
+    return
+  fi
   if [[ "$scenario" == datos-* ]]; then
     source .github/scripts/data-operators-lab.sh
     data_operators_lab "${scenario#datos-}"
