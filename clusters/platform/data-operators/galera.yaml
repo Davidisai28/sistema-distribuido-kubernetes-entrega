@@ -10,14 +10,14 @@ spec:
     enabled: true
   podMetadata:
     labels:
-      app.kubernetes.io/name: catalog-galera
+      parcial3.lab/data-engine: galera
   affinity:
     podAntiAffinity:
       requiredDuringSchedulingIgnoredDuringExecution:
       - topologyKey: kubernetes.io/hostname
         labelSelector:
           matchLabels:
-            app.kubernetes.io/name: catalog-galera
+            parcial3.lab/data-engine: galera
   podDisruptionBudget:
     minAvailable: 2
   storage:

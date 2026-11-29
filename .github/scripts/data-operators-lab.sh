@@ -20,7 +20,7 @@ data_operators_lab() (
     for deployment in $(kube -n "$chart_ns" get deployments -o name); do
       kube -n "$chart_ns" logs "$deployment" --all-containers --tail=80 --prefix || true
     done > "$evidence/operator.log" 2>&1
-    for pod in $(lab get pods -l "$selector" -o name); do
+    for pod in $(lab get pods -o name | grep -Ex "pod/catalog-$engine-[0-2]" || true); do
       lab logs "$pod" --all-containers --tail=60 --prefix || true
       if [[ "$engine" == galera ]]; then
         lab logs "$pod" -c mariadb --previous --tail=60 --prefix || true
@@ -102,7 +102,7 @@ data_operators_lab() (
   case "$engine" in
     galera)
       chart_ns=mariadb-operator
-      selector=app.kubernetes.io/name=catalog-galera
+      selector=parcial3.lab/data-engine=galera
       client_image=mariadb:11.4.8
       chart mariadb-operator-crds oci://ghcr.io/mariadb-operator/charts/mariadb-operator-crds --version 26.10.2
       chart mariadb-operator oci://ghcr.io/mariadb-operator/charts/mariadb-operator --version 26.10.2
@@ -116,7 +116,7 @@ data_operators_lab() (
       ;;
     mongo)
       chart_ns=mongodb-operator
-      selector=app.kubernetes.io/name=catalog-mongo
+      selector=parcial3.lab/data-engine=mongo
       client_image=mongo:8.0.15
       kube apply --server-side -f https://raw.githubusercontent.com/mongodb/mongodb-kubernetes/1.16.0/public/crds.yaml
       chart mongodb-kubernetes-operator oci://quay.io/mongodb/helm-charts/mongodb-kubernetes --version 1.16.0 \

@@ -8,8 +8,8 @@ from pathlib import Path
 # Select only the stateful data members. ProxySQL and Sentinels need
 # their own client-side checks in addition to this storage check.
 ENGINES = {
-    "galera": ("parcial3-data-lab", "app.kubernetes.io/name", "catalog-galera"),
-    "mongo": ("parcial3-data-lab", "app.kubernetes.io/name", "catalog-mongo"),
+    "galera": ("parcial3-data-lab", "parcial3.lab/data-engine", "galera"),
+    "mongo": ("parcial3-data-lab", "parcial3.lab/data-engine", "mongo"),
     "redis": ("parcial3-data-lab", "app", "catalog-redis"),
     "rabbitmq": ("parcial3-prod", "app.kubernetes.io/name", "rabbitmq"),
 }

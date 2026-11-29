@@ -13,12 +13,12 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: catalog-galera
+      parcial3.lab/data-engine: galera
   ingress:
   - from:
     - podSelector:
         matchLabels:
-          app.kubernetes.io/name: catalog-galera
+          parcial3.lab/data-engine: galera
     ports:
     - {port: 3306}
     - {port: 4444}
@@ -65,12 +65,12 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: catalog-mongo
+      parcial3.lab/data-engine: mongo
   ingress:
   - from:
     - podSelector:
         matchLabels:
-          app.kubernetes.io/name: catalog-mongo
+          parcial3.lab/data-engine: mongo
     - podSelector:
         matchLabels:
           app.kubernetes.io/name: data-lab-client
