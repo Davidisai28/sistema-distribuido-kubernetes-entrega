@@ -10,6 +10,7 @@ on:
         options:
           - quorum
           - topology
+          - metallb
           - rabbitmq
           - cis
           - resilience
