@@ -113,6 +113,38 @@ comprobaciones permitidas durante una auditoría son de solo lectura.
   desde varios clientes, datos conciliados, backups retenidos y cierre
   del rollback. Desmontar por capa en un cambio aparte autorizado.
 
+### Verificación previa al corte y autorización de retiro
+
+La consulta de solo lectura del 29 de noviembre de 2026 encontró los
+32 contenedores del proyecto Compose detenidos. Los contenedores de
+`presentation-entry`, los balanceadores HAProxy y los pares Keepalived
+seguían registrados. En la VM, `ss` mostró la entrada HTTPS de k3d solo
+en `127.0.0.1:18083`. Traefik publicaba una dirección del puente Docker.
+Esta observación caracteriza la VM y deja pendiente la comprobación del
+tráfico de usuarios y de la retirada en producción.
+
+1. Desde clientes fuera de la VM, consultar los registros A/AAAA y los
+   TTL desde los resolvers efectivamente usados. Confirmar a qué
+   hostname, destino y puerto llega cada respuesta y verificar SNI,
+   certificado y `/api/readyz`. Registrar propietario de DNS y acceso
+   para revertir. Si el destino nuevo solo llega por loopback o por un
+   puente Docker, detener el corte.
+2. Comparar ambos destinos por separado con HTTPS, salud y lecturas
+   canónicas. Verificar backups restaurables, identificar al escritor
+   habilitado y registrar profundidad, confirmaciones y DLQ. Guardar los
+   pesos iniciales y los destinos del DNS.
+3. Tras autorización, mover los pesos por etapas y validar en cada una
+   el porcentaje observado, disponibilidad, latencia, datos y colas.
+   Ante pérdida de salud, incoherencia o ausencia de evidencias, detener
+   la promoción y revertir los pesos. Si hubo escrituras, congelarlas y
+   conciliar antes de devolver la escritura al origen.
+4. Retener el camino legado durante la ventana de observación y hasta
+   que expiren los TTL anteriores. Documentar cero tráfico a HAProxy y
+   Keepalived para el catálogo, consumidores y dependencias por capa,
+   copias disponibles y el último instante de posible reversión.
+   Solicitar aprobación separada para retirar los servicios. No incluir
+   bases de datos, PVC ni otros proyectos en el retiro.
+
 ### Evidencia de corte ponderado en laboratorio
 
 La [ejecución 46237918105](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46237918105)

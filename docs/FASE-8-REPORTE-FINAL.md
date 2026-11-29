@@ -69,7 +69,7 @@ requiere cuatro cierres adicionales respecto de este corte.
 | P1.4 | Bootstrap de Flux mediante el proveedor Terraform | Parcial | Configuración y validación sin backend en CI. Falta un bootstrap ejecutado o evidencia explícita de la dispensa de fase 1. |
 | P1.5 | Validaciones Terraform en CI | Comprobado | Fmt, validate, TFLint y Checkov ya habían pasado en el repositorio original [46222380660](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46222380660). Entrega repitió los controles con éxito [46282706012](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282706012). |
 | P2.1 | Base Kustomize y overlays | Comprobado | `clusters/base`, `dev` y `prod`; 41 objetos válidos por overlay. Dev funcionó con Ingress, web, API, worker, ConfigMaps y Services. |
-| P2.2 | Ingress y VIP bare metal | Parcial | Traefik real con TLS y Services. MetalLB L2 probado en el puente Docker del runner; VIP de la red objetivo y reemplazo del camino original pendientes. |
+| P2.2 | Ingress y VIP bare metal | Parcial | Traefik real con TLS y Services. MetalLB L2 probado en el puente Docker del runner; la inspección de dev encontró Traefik con IP del puente Docker y HTTPS publicado solo en loopback. La VIP desde la red objetivo sigue pendiente. |
 | P2.3 | Recursos, sondas, HPA, PDB y distribución | Comprobado en laboratorio | Requests, límites y sondas declarados y validados. El escenario multinodo probó distribución, escalado HPA y protección frente a evicción con PDB. [46217947401](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46217947401) · [artefacto 15292133232](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46217947401/artifacts/15292133232). |
 | P2.4 | Operadores y alta disponibilidad de datos | Comprobado en laboratorio | Galera/ProxySQL, MongoDB y Redis Sentinel recuperaron servicio y datos; RabbitMQ reconcilió tres brokers con su operador. [Resultados por motor](../clusters/platform/data-operators/README.md). |
 | P2.5 | NetworkPolicies | Comprobado | DNS permitido, rutas web→API y worker→datos permitidas y seis intentos TCP rechazados desde una identidad sin acceso. |
@@ -99,7 +99,7 @@ requiere cuatro cierres adicionales respecto de este corte.
 | P8.2 | Resiliencia Kubernetes y SLO | Comprobado en laboratorio | Chaos Mesh eliminó un pod y Chaosd provocó la caída de un nodo k3d. JMeter registró cinco ventanas dentro de los umbrales; se recuperaron datos y mensajes confirmados. [46229907484](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46229907484) · [artefacto 15296624591](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46229907484/artifacts/15296624591). La verificación cubre las ventanas del ensayo. |
 | P8.3 | Respaldo y restauración | Comprobado | Restauraciones de productos MariaDB, reseñas e índices MongoDB y topología RabbitMQ en destinos separados lógicamente. También se comprobó un RDB en un pod independiente. Alcance de muestra; no cubre restauración integral. |
 | P8.4 | Runbooks operativos | Comprobado | Se escribieron los cinco procedimientos del plan: despliegue, rollback, pérdida de nodo, backlog e incidente de seguridad. [Runbooks](FASE-8-RUNBOOKS.md). |
-| P8.5 | Retiro de HAProxy y Keepalived | Pendiente | El camino original sigue operativo. Cualquier retiro requiere autorización y un corte real validado. |
+| P8.5 | Retiro de HAProxy y Keepalived | Pendiente | Los 32 contenedores del Compose legado seguían registrados y detenidos en la VM. Falta comprobar el camino real de usuarios y autorizar su retiro. [Procedimiento de corte y retiro](FASE-8-RUNBOOKS.md#verificación-previa-al-corte-y-autorización-de-retiro). |
 
 ## Matriz de ToDo
 
@@ -265,7 +265,7 @@ pendiente de pérdida de nodo en un clúster separado.
 
 ## Dependencias pendientes en el repositorio de entrega
 
-- **P4.4.** La API de GitHub confirmó `protected: true` en `main`.
+- **P4.4.** El despacho manual de un workflow permite iniciarlo, pero no establece una aprobación obligatoria vinculada a un plan. La API de GitHub confirmó `protected: true` en `main`.
   La protección exige un PR, una rama actualizada y seis comprobaciones de
   GitHub Actions para todos los usuarios. Bloquea el force push y el borrado.
   GitHub rechazó configurar el revisor obligatorio del entorno
