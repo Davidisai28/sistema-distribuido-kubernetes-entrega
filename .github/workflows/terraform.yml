@@ -7,12 +7,14 @@ on:
       - 'infra/terraform/**'
       - '.github/workflows/terraform.yml'
       - '.github/scripts/terraform-local.sh'
+      - '.github/scripts/terraform-state-lab.sh'
   push:
     branches: [main]
     paths:
       - 'infra/terraform/**'
       - '.github/workflows/terraform.yml'
       - '.github/scripts/terraform-local.sh'
+      - '.github/scripts/terraform-state-lab.sh'
   workflow_dispatch:
 
 permissions:
@@ -53,6 +55,8 @@ jobs:
           for profile in dev prod; do
             bash .github/scripts/terraform-local.sh plan "$profile"
           done
+      - name: Verificar estado remoto y bloqueo en PostgreSQL temporal
+        run: bash .github/scripts/terraform-state-lab.sh
       - name: Revisar módulos Terraform con TFLint
         run: |
           tflint --chdir=infra/terraform --init

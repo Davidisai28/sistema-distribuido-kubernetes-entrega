@@ -44,5 +44,7 @@ los estados `dev` y `prod`. El ensayo toma un bloqueo consultivo en
 PostgreSQL, comprueba que Terraform rechaza la contención en `dev`, que
 `prod` puede planificar y que `dev` se recupera cuando termina la sesión.
 
-Los planes solo escriben outputs del perfil local. El script elimina el
-contenedor temporal y los directorios de prueba al salir.
+La creación de cada workspace inicializa su estado remoto vacío. Un segundo
+cliente comprueba linajes independientes y valida los outputs previstos
+de cada plan. El ensayo omite `apply` y elimina el contenedor temporal y
+los directorios de prueba al salir.
