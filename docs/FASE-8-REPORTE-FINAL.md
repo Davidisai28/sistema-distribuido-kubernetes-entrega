@@ -21,6 +21,10 @@ evidencia de un subconjunto, una prueba local o una alternativa de dev con
 alcance menor. **Pendiente** indica que falta la actividad requerida. La
 matriz de ToDo se cuenta por separado porque repite varios requisitos.
 
+**Balance estricto actualizado en entrega.** 32 de 40 requisitos acreditados
+(80 %), seis parciales y dos pendientes. Las cifras de la tabla siguiente
+corresponden al corte histórico del informe y usan su propio denominador.
+
 | Alcance | Comprobado | Parcial | Pendiente |
 | --- | ---: | ---: | ---: |
 | Plan oficial obligatorio | 11 de 39 (28,2 %) | 23 | 5 |
@@ -51,7 +55,7 @@ resiliencia multinodo y retiro del camino original conservan su estado.
 | P3.4 | Métricas y alertas de colas | Parcial | Contadores observados en RabbitMQ. Scrape y reglas presentes. Entrega de alertas y lag bajo carga sin validar. |
 | P4.1 | CI en PR | Parcial | Workflows de lint, pruebas, imágenes, Trivy y manifiestos definidos. Validaciones locales e imágenes reales. Falta una corrida GitHub Actions de la revisión final. |
 | P4.2 | Release en GHCR, firma, SBOM y promoción | Parcial | Preview y plantilla de release fuera de workflows activos. Sin push, firma de digest remoto ni promoción comprobada. |
-| P4.3 | OIDC y credenciales de corta vida | Parcial | Permisos y flujo keyless definidos en la plantilla. Ejecución remota de OIDC y firma pendiente. |
+| P4.3 | OIDC y credenciales de corta vida | Comprobado | `GITHUB_TOKEN` de entrega leyó los tres digests. Cosign verificó firmas keyless OIDC y SBOM CycloneDX por digest. [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834). |
 | P4.4 | Plan en PR y apply protegido | Pendiente | Workflow de validación, sin evidencia de comentario automático de plan ni ambiente de apply aprobado. |
 | P6.1 | Stack LGTM desplegado | Parcial | Chart renderizado y validado localmente. El stack integral quedó fuera de este clúster. |
 | P6.2 | Instrumentación API, Nginx y navegador | Parcial | Código, builds y pruebas aisladas. Falta traza real navegador→API→RabbitMQ→worker y correlación con datos. |
@@ -237,16 +241,6 @@ pendiente de pérdida de nodo en un clúster separado.
 
 ## Dependencias pendientes en el repositorio de entrega
 
-- **P4.3.** La [verificación histórica](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/45916978611)
-  confirmó la lectura por digest, las firmas de la identidad OIDC del workflow
-  original y las atestaciones CycloneDX de web, API y worker. La
-  [verificación de entrega](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46231300390)
-  intercambió correctamente su token efímero, pero GHCR devolvió 404 al hacer
-  HEAD de los tres manifiestos. La sesión administrativa disponible carece
-  del alcance `read:packages`. El propietario de los paquetes debe confirmar
-  que siguen presentes los tres digests y revisar `Manage Actions access`
-  en cada paquete. Si falta acceso, conceder a entrega el permiso Read y
-  repetir `verify-release-ghcr.yml`, que solo lee y comprueba firmas y SBOM.
 - **P4.4.** La API confirma que el repositorio es privado, `main` carece de
   protección y faltan entornos de Actions. La sesión administrativa no expone
   la suscripción. GitHub exige un plan compatible para proteger ramas privadas
@@ -257,3 +251,13 @@ pendiente de pérdida de nodo en un clúster separado.
   deshabilitado hasta que las dependencias estén configuradas.
   [Ramas protegidas](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) ·
   [Entornos y revisores](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+## Evidencia de cierre de P4.3
+
+La [corrida 46243763834](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834) leyó los manifiestos de
+web, API y worker con `GITHUB_TOKEN` de alcance `packages: read`.
+Cosign verificó en los tres digests la identidad del workflow original,
+el emisor OIDC de GitHub y las atestaciones SBOM CycloneDX. El
+[artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834/artifacts/15302911931) conserva los resultados y sus sumas SHA-256.
+El repositorio de entrega tenía cero secretos de Actions y el perfil AWS
+permanece fuera del despliegue.
