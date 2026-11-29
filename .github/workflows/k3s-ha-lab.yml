@@ -18,6 +18,7 @@ on:
           - roles-galera
           - roles-mongo
           - roles-redis
+          - wazuh
           - rabbitmq
           - cis
           - cis-controles
@@ -51,8 +52,14 @@ jobs:
           fi
           bash .github/scripts/install-tool.sh sops "$RUNNER_TEMP/roles-bin"
           echo "$RUNNER_TEMP/roles-bin" >> "$GITHUB_PATH"
+      - name: Preparar el runner para Wazuh
+        if: inputs.scenario == 'wazuh'
+        run: |
+          sudo sysctl -w vm.max_map_count=262144
+          bash .github/scripts/install-tool.sh kustomize "$RUNNER_TEMP/wazuh-bin"
+          echo "$RUNNER_TEMP/wazuh-bin" >> "$GITHUB_PATH"
       - name: Ejecutar el escenario seleccionado
-        timeout-minutes: ${{ (inputs.scenario == 'resilience' || startsWith(inputs.scenario, 'datos-') || startsWith(inputs.scenario, 'roles-')) && 30 || 18 }}
+        timeout-minutes: ${{ (inputs.scenario == 'resilience' || startsWith(inputs.scenario, 'datos-') || startsWith(inputs.scenario, 'roles-') || inputs.scenario == 'wazuh') && 30 || 18 }}
         env:
           LAB_SCENARIO: ${{ inputs.scenario }}
         run: bash .github/scripts/k3s-ha-lab.sh run
