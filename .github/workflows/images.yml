@@ -18,15 +18,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install Trivy
+      - name: Instalar Trivy
         run: |
           bash .github/scripts/install-tool.sh trivy "$RUNNER_TEMP/ci-bin"
           echo "$RUNNER_TEMP/ci-bin" >> "$GITHUB_PATH"
-      - name: Build, generate SBOM and scan
+      - name: Construir, generar SBOM y escanear
         env:
           COMPONENT: ${{ matrix.component }}
         run: bash .github/scripts/image.sh "$COMPONENT" "$RUNNER_TEMP/reports"
-      - name: Upload reports
+      - name: Guardar los informes
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

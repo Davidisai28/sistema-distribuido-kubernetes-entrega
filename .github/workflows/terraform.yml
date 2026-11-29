@@ -37,27 +37,27 @@ jobs:
       - uses: terraform-linters/setup-tflint@90f302c255ef959cbfb4bd10581afecdb7ece3e6 # v4
         with:
           tflint_version: v0.58.1
-      - name: Format, initialize without backend and validate
+      - name: Comprobar formato, inicializar sin backend y validar
         run: |
           terraform -chdir=infra/terraform fmt -check . modules/storage modules/network modules/k3s-nodes
           terraform -chdir=infra/terraform init -backend=false -input=false -lockfile=readonly
           terraform -chdir=infra/terraform validate
-      - name: Validate Flux bootstrap without a backend or cluster
+      - name: Validar el bootstrap de Flux sin backend ni clúster
         run: |
           terraform -chdir=infra/terraform/flux fmt -check
           terraform -chdir=infra/terraform/flux init -backend=false -input=false -lockfile=readonly
           terraform -chdir=infra/terraform/flux validate
-      - name: Validate isolated k3d plans
+      - name: Validar los planes aislados de k3d
         run: |
           terraform -chdir=infra/terraform/local fmt -check -recursive
           for profile in dev prod; do
             bash .github/scripts/terraform-local.sh plan "$profile"
           done
-      - name: Lint Terraform modules
+      - name: Revisar módulos Terraform con TFLint
         run: |
           tflint --chdir=infra/terraform --init
           for directory in . modules/storage modules/network modules/k3s-nodes; do
             tflint --chdir="infra/terraform/$directory" --config "$GITHUB_WORKSPACE/infra/terraform/.tflint.hcl"
           done
-      - name: Check Terraform security policies
+      - name: Comprobar políticas de Terraform con Checkov
         run: pipx run 'checkov==3.4.7' --directory infra/terraform --framework terraform --compact --skip-download --skip-path "^flux/" --skip-path "^modules/flux-bootstrap/"

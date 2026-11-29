@@ -38,32 +38,32 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install validators
+      - name: Instalar validadores
         run: |
           for tool in actionlint kustomize kubeconform helm; do
             bash .github/scripts/install-tool.sh "$tool" "$RUNNER_TEMP/ci-bin"
           done
           echo "$RUNNER_TEMP/ci-bin" >> "$GITHUB_PATH"
-      - name: Validate workflows and shell syntax
+      - name: Validar workflows y sintaxis de shell
         run: |
           actionlint -color .github/workflows/*.yml
           for script in .github/scripts/*.sh clusters/validate.sh observability/validate.sh; do bash -n "$script"; done
-      - name: Validate Kubernetes manifests
+      - name: Validar manifiestos de Kubernetes
         run: bash clusters/validate.sh
-      - name: Validate Helm observability chart
+      - name: Validar el chart Helm de observabilidad
         run: bash observability/validate.sh
-      - name: Test Prometheus alert expressions
+      - name: Probar expresiones de alerta de Prometheus
         run: |
           cmp clusters/monitoring/rabbitmq.rules.yaml observability/chart/config/rabbitmq.rules.yaml
           docker run --rm --network none --entrypoint /bin/promtool \
             -v "$GITHUB_WORKSPACE/observability:/rules:ro" -w /rules \
             quay.io/prometheus/prometheus:v3.5.0 test rules alerts.test.yaml
-      - name: Test rendered security controls
+      - name: Probar los controles de seguridad renderizados
         run: |
           python3 -m venv "$RUNNER_TEMP/security-venv"
           "$RUNNER_TEMP/security-venv/bin/python" -m pip install --disable-pip-version-check PyYAML==6.0.2
           "$RUNNER_TEMP/security-venv/bin/python" security/test_controls.py -v
-      - name: Validate isolated Wazuh profile and admission policy
+      - name: Validar el perfil aislado de Wazuh y la política de admisión
         shell: bash
         run: |
           archive="$RUNNER_TEMP/wazuh-4.14.10.tar.gz"
@@ -85,7 +85,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Scan repository source for secrets
+      - name: Escanear el código del repositorio en busca de secretos
         run: |
           bash .github/scripts/install-tool.sh trivy "$RUNNER_TEMP/ci-bin"
           PATH="$RUNNER_TEMP/ci-bin:$PATH" bash security/scan-secrets.sh
@@ -101,7 +101,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check whether the push touches only docs or infrastructure
+      - name: Comprobar si el push solo cambia documentación o infraestructura
         id: paths
         env:
           BEFORE: ${{ github.event.before }}

@@ -1,0 +1,7 @@
+# Fase 7 · Seguridad y Wazuh
+
+La entrada HTTPS usa cert-manager y Traefik. En dev se verificaron la CA, el hostname, TLS, respuestas 401 ante credenciales inválidas, límites 429 y recuperación posterior. Las NetworkPolicies se probaron con flujos permitidos y conexiones rechazadas. [Resultados en dev](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/blob/main/docs/FASE-8-SEGURIDAD-RECUPERACION.md)
+
+Los laboratorios CIS registraron hallazgos y comprobaron por separado Pod Security Admission, contenedores no root, raíz de solo lectura y RBAC mínimo del catálogo. Trivy y Dependabot cubren controles de cadena de suministro; GitHub Actions conserva la comprobación de firmas OIDC y SBOM. [Hallazgos CIS](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/blob/main/security/CIS-HALLAZGOS.md) · [Controles de seguridad](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/blob/main/security/README.md)
+
+El perfil Wazuh y sus configuraciones de auditoría están versionados para un entorno aislado. El enrolamiento, la recepción de eventos FIM/auditoría y las notificaciones a Grafana o Slack requieren pruebas de ejecución. El laboratorio de admisión de imágenes y el control sobre el punto de entrada tienen evidencias propias. [Procedimiento de incidente](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/blob/main/docs/FASE-8-RUNBOOKS.md#5-incidente-de-seguridad)

@@ -21,9 +21,25 @@ evidencia de un subconjunto, una prueba local o una alternativa de dev con
 alcance menor. **Pendiente** indica que falta la actividad requerida. La
 matriz de ToDo se cuenta por separado porque repite varios requisitos.
 
-**Balance estricto actualizado en entrega.** 32 de 40 requisitos acreditados
-(80 %), seis parciales y dos pendientes. Las cifras de la tabla siguiente
-corresponden al corte histórico del informe y usan su propio denominador.
+**Corte de entrega del 29 de noviembre de 2026.** El balance recibido fue
+32/40 (80 %). Las ejecuciones de este cierre acreditan P1.4 y P4.1 en el
+detalle por requisito. El balance sería 34/40 (85 %) si esas dos casillas
+estaban fuera de las 32 iniciales. El registro del 32/40 carece del desglose
+de sus 40 casillas, por lo que queda pendiente conciliar el total y la lista
+exacta de ocho. La tabla de 39 casillas que sigue conserva el corte histórico,
+con las filas de estas validaciones actualizadas.
+
+| Control de entrega | Evidencia verificada |
+| --- | --- |
+| P1.4 · Terraform en `main` | [46282278900](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282278900): fmt, validate sin backend, plan k3d dev/prod, TFLint y Checkov aprobados. |
+| P4.1 · CI en `main` y PR | [46282270413](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282270413), [46282373156](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282373156) y [46282386256](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282386256): lint, pruebas, compilación, validador de manifiestos y escaneos. |
+| P4.4 · Comentario informativo del plan | [Plan del PR #8](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282373191) y [comentario publicado](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/pull/8). El plan k3d tiene cero cambios; la protección de `main` y el ambiente de aprobación siguen pendientes. |
+
+Entre los bloqueos verificables figuran P1.2 (tercera VM y quórum),
+P1.3 (backend remoto efectivo), P2.2 (VIP en red objetivo), P4.4
+(protección y aprobación), P7.1–P7.3 (ejecución e integración de Wazuh)
+y P8.5 (retiro autorizado de HAProxy y Keepalived). La coincidencia de
+ocho IDs por sí sola no permite reconciliar el balance histórico.
 
 | Alcance | Comprobado | Parcial | Pendiente |
 | --- | ---: | ---: | ---: |
@@ -43,9 +59,9 @@ resiliencia multinodo y retiro del camino original conservan su estado.
 | P1.1 | Módulos Terraform | Comprobado | Módulos de red, nodos K3s y almacenamiento definidos en `infra/terraform` como referencia de AWS. El aprovisionamiento es una casilla separada. |
 | P1.2 | Tres servidores y etcd HA | Parcial | El quórum en k3d ya tiene evidencia. En [tres VM emuladas](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46240241547) hubo acceso SSH a las tres y API disponible en las primeras dos. Tras perder el líder, etcd dejó de responder a la consulta de miembros y el tercer API no alcanzó readiness. Falta un clúster estable de tres servidores. |
 | P1.3 | Estado remoto con bloqueo y entornos | Parcial | Backend y tfvars de ejemplo para dev y prod. Sin evidencia de backend activo, locking o separación efectiva. |
-| P1.4 | Validaciones Terraform en CI | Parcial | Workflow con fmt, validate, TFLint y Checkov, con validación local previa. Falta evidencia de ejecución remota para la revisión entregada. |
+| P1.4 | Validaciones Terraform en CI | Comprobado | Fmt, validate, planes dev/prod, TFLint y Checkov aprobados en GitHub Actions. |
 | P2.1 | Base Kustomize y overlays | Comprobado | `clusters/base`, `dev` y `prod`; 41 objetos válidos por overlay. Dev funcionó con Ingress, web, API, worker, ConfigMaps y Services. |
-| P2.2 | Ingress y VIP bare metal | Parcial | Traefik real con TLS y Services. MetalLB y reemplazo del camino original pendientes. |
+| P2.2 | Ingress y VIP bare metal | Parcial | Traefik real con TLS y Services. MetalLB L2 probado en el puente Docker del runner; VIP de la red objetivo y reemplazo del camino original pendientes. |
 | P2.3 | Recursos, sondas, HPA, PDB y distribución | Parcial | Límites y probes observados y distribución declarada en prod. Faltan manifiestos HPA/PDB y verificación de distribución real entre nodos. |
 | P2.4 | Operadores y alta disponibilidad de datos | Parcial | RabbitMQ Cluster Operator instalado. Galera, MongoDB y Redis operativos como StatefulSets. Candidatos de operadores y ensayos nativos disponibles. Falta validar su reconciliación y failover en el clúster. Véase la evidencia posterior al corte. |
 | P2.5 | NetworkPolicies | Comprobado | DNS permitido, rutas web→API y worker→datos permitidas y seis intentos TCP rechazados desde una identidad sin acceso. |
@@ -53,10 +69,10 @@ resiliencia multinodo y retiro del camino original conservan su estado.
 | P3.2 | Publicador y consumidor | Comprobado | HTTP 202, entrega a RabbitMQ, ACK del worker, persistencia MongoDB y seguimiento `processed`. |
 | P3.3 | Topología, DLQ y esquemas | Comprobado | Se validaron bindings, duplicados, reintentos de 5/30/120 s, DLQ por rechazo y agotamiento. [Evidencia RabbitMQ](FASE-8-RABBITMQ.md) |
 | P3.4 | Métricas y alertas de colas | Parcial | Contadores observados en RabbitMQ. Scrape y reglas presentes. Entrega de alertas y lag bajo carga sin validar. |
-| P4.1 | CI en PR | Parcial | Workflows de lint, pruebas, imágenes, Trivy y manifiestos definidos. Validaciones locales e imágenes reales. Falta una corrida GitHub Actions de la revisión final. |
+| P4.1 | CI en PR | Comprobado | Lint, pruebas, compilación, manifiestos y escaneos aprobados en main y en PR. Terraform validó también en el PR #8. |
 | P4.2 | Release en GHCR, firma, SBOM y promoción | Parcial | Preview y plantilla de release fuera de workflows activos. Sin push, firma de digest remoto ni promoción comprobada. |
 | P4.3 | OIDC y credenciales de corta vida | Comprobado | `GITHUB_TOKEN` de entrega leyó los tres digests. Cosign verificó firmas keyless OIDC y SBOM CycloneDX por digest. [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834). |
-| P4.4 | Plan en PR y apply protegido | Pendiente | Workflow de validación, sin evidencia de comentario automático de plan ni ambiente de apply aprobado. |
+| P4.4 | Plan en PR y apply protegido | Parcial | Comentario automático verificado en el PR #8. Apply bloqueado y sin ambiente con revisor obligatorio. |
 | P6.1 | Stack LGTM desplegado | Parcial | Chart renderizado y validado localmente. El stack integral quedó fuera de este clúster. |
 | P6.2 | Instrumentación API, Nginx y navegador | Parcial | Código, builds y pruebas aisladas. Falta traza real navegador→API→RabbitMQ→worker y correlación con datos. |
 | P6.3 | Agente y gateway OTel | Parcial | DaemonSet y Deployment en Helm. Falta validar entrega OTLP a los tres backends y recolección del nodo. |

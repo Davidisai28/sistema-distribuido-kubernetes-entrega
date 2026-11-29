@@ -1,0 +1,9 @@
+# Fase 4 · CI, Terraform y cadena de suministro
+
+`ci.yml` automatiza lint, pruebas, compilación, validación de manifiestos, controles de seguridad y construcción y escaneo de imágenes. `terraform.yml` comprueba formato, valida módulos, ejecuta TFLint y Checkov y genera planes locales dev/prod. Un workflow separado publica el resultado informativo en PR internos elegibles. [Flujo y permisos](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/blob/main/.github/CI.md) · [GitHub Actions](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions)
+
+El repositorio de entrega comprobó lectura con `GITHUB_TOKEN`, firmas keyless con identidad OIDC y SBOM CycloneDX para tres digests de GHCR. La evidencia corresponde a imágenes ya publicadas. [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834) · [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834/artifacts/15302911931)
+
+La publicación, el despliegue y `terraform apply` quedan bloqueados. La API de GitHub informó que `main` carece de protección y que el repositorio carece de ambientes de aprobación. Los planes locales corresponden a k3d y producen cero cambios de recursos. [Bloqueo de P4.4](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/blob/main/docs/FASE-8-REPORTE-FINAL.md#dependencias-pendientes-en-el-repositorio-de-entrega)
+
+CI y Terraform pasaron en `main` y en solicitudes de cambios. El PR #8 recibió el comentario automático con el enlace a los planes de k3d. [CI en PR](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282373156) · [Terraform en main](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282278900) · [Comentario en el PR](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/pull/8)
