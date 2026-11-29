@@ -68,6 +68,7 @@ download_tools() {
 run() {
   local scenario=${LAB_SCENARIO:-quorum}
   local image=rancher/k3s:v1.32.13-k3s1
+  local servers=3 memory=2g
   local disabled=traefik,servicelb,metrics-server,local-storage
   local -a scenario_args=()
   case "$scenario" in
@@ -79,7 +80,22 @@ run() {
       disabled=servicelb,metrics-server,local-storage
       scenario_args=(--subnet 172.29.240.0/24)
       ;;
-    datos-galera|datos-mongo|datos-redis) disabled=traefik,servicelb,metrics-server ;;
+    datos-galera|datos-mongo|datos-redis|roles-galera|roles-mongo|roles-redis) disabled=traefik,servicelb,metrics-server ;;
+    wazuh)
+      servers=1
+      memory=10g
+      disabled=traefik,servicelb,metrics-server
+      printf '%s\n' '# Perfil temporal del laboratorio Wazuh' > "$root/wazuh-k3s.yaml"
+      cp security/k3s-audit-policy.yaml "$root/wazuh-audit.yaml"
+      mkdir -p "$root/wazuh-audit"
+      scenario_args=(
+        --volume "$root/wazuh-k3s.yaml:/etc/rancher/k3s/config.yaml@server:*"
+        --volume "$root/wazuh-audit.yaml:/etc/rancher/k3s/audit-policy.yaml:ro@server:*"
+        --volume "$root/wazuh-audit:/var/log/k3s@server:*"
+        --k3s-arg '--kube-apiserver-arg=audit-policy-file=/etc/rancher/k3s/audit-policy.yaml@server:*'
+        --k3s-arg '--kube-apiserver-arg=audit-log-path=/var/log/k3s/audit.log@server:*'
+      )
+      ;;
     rabbitmq) disabled=traefik,servicelb,metrics-server ;;
     resilience)
       disabled=traefik,servicelb,metrics-server
@@ -114,14 +130,19 @@ run() {
     jq -e --arg cluster "$cluster" 'all(.[]; .name != $cluster)' >/dev/null
   kubectl version --client
   touch "$root/creation-attempted"
-  timeout 300 "$k3d" cluster create "$cluster" --servers 3 --agents 0 \
-    --image "$image" --servers-memory 2g \
+  timeout 300 "$k3d" cluster create "$cluster" --servers "$servers" --agents 0 \
+    --image "$image" --servers-memory "$memory" \
     --api-port 127.0.0.1:19443 --timeout 240s \
     --kubeconfig-update-default=false --kubeconfig-switch-context=false \
     --k3s-arg "--disable=$disabled@server:*" "${scenario_args[@]}"
   "$k3d" kubeconfig get "$cluster" > "$KUBECONFIG"
   kube wait --for=condition=Ready nodes --all --timeout=150s
   kube get nodes -o wide | tee "$evidence/nodes-before.txt"
+  if [[ "$scenario" == wazuh ]]; then
+    source .github/scripts/wazuh-lab.sh
+    wazuh_lab
+    return
+  fi
   if [[ "$scenario" == cis-controles ]]; then
     source .github/scripts/cis-controls-lab.sh
     cis_controls_lab
@@ -132,9 +153,9 @@ run() {
     dns_cutover_lab
     return
   fi
-  if [[ "$scenario" == datos-* ]]; then
+  if [[ "$scenario" == datos-* || "$scenario" == roles-* ]]; then
     source .github/scripts/data-operators-lab.sh
-    data_operators_lab "${scenario#datos-}"
+    data_operators_lab "${scenario#*-}" "${scenario%%-*}"
     return
   fi
   if [[ "$scenario" == rabbitmq || "$scenario" == cis || "$scenario" == resilience || "$scenario" == metallb ]]; then

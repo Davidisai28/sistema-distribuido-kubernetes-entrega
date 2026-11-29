@@ -1,7 +1,7 @@
 # Sourced by the GitHub-hosted K3s laboratory.
 data_operators_lab() (
   set -euo pipefail
-  local engine=$1 ns=parcial3-data-lab dir=clusters/platform/data-operators
+  local engine=$1 verification=${2:-datos} ns=parcial3-data-lab dir=clusters/platform/data-operators
   local chart_ns=default selector='' client_image leader failed_node='' new_leader
   local marker="p24-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
   local root_pass reader_pass monitor_pass proxy_pass writer_pass restore_pass
@@ -96,7 +96,19 @@ data_operators_lab() (
       select(.status.podIP == $host or .metadata.name == ($host | split(".")[0])) |
       .metadata.name] | select(length == 1) | .[0]' <<< "$pods"
   }
+  create_data_secret() {
+    if [[ "$verification" == roles ]]; then
+      create_sops_data_secret "$@"
+    else
+      lab create secret generic "$@"
+    fi
+  }
   redis_app() { redis_cli "$app_pass" "$1" 6379 --user catalog "${@:2}"; }
+
+  if [[ "$verification" == roles ]]; then
+    source .github/scripts/data-roles-lab.sh
+    prepare_lab_sops
+  fi
 
   kube apply -f "$dir/namespace.yaml"
   lab apply -f "$dir/network-policy.yaml"
@@ -109,7 +121,7 @@ data_operators_lab() (
       chart mariadb-operator oci://ghcr.io/mariadb-operator/charts/mariadb-operator --version 26.10.2
       root_pass=$(random_password); reader_pass=$(random_password)
       monitor_pass=$(random_password); proxy_pass=$(random_password)
-      lab create secret generic catalog-galera-credentials --from-literal=root-password="$root_pass" \
+      create_data_secret catalog-galera-credentials --from-literal=root-password="$root_pass" \
         --from-literal=reader-password="$reader_pass" --from-literal=monitor-password="$monitor_pass"
       PROXYSQL_ADMIN_PASSWORD="$proxy_pass" PROXYSQL_MONITOR_PASSWORD="$monitor_pass" \
         GALERA_READER_PASSWORD="$reader_pass" envsubst < "$dir/proxysql.cnf.template" > "$root/proxysql.cnf"
@@ -137,9 +149,9 @@ data_operators_lab() (
       chart mongodb-kubernetes-operator oci://quay.io/mongodb/helm-charts/mongodb-kubernetes --version 1.16.0 \
         --set "operator.watchNamespace=$ns" --set 'operator.watchedResources={mongodbcommunity}'
       reader_pass=$(random_password); writer_pass=$(random_password); restore_pass=$(random_password)
-      lab create secret generic catalog-mongo-reader --from-literal=password="$reader_pass"
-      lab create secret generic catalog-mongo-writer --from-literal=password="$writer_pass"
-      lab create secret generic catalog-mongo-restore --from-literal=password="$restore_pass"
+      create_data_secret catalog-mongo-reader --from-literal=password="$reader_pass"
+      create_data_secret catalog-mongo-writer --from-literal=password="$writer_pass"
+      create_data_secret catalog-mongo-restore --from-literal=password="$restore_pass"
       ;;
     redis)
       chart_ns=redis-operator
@@ -149,11 +161,15 @@ data_operators_lab() (
       chart redis-operator redis-operator --repo https://ot-container-kit.github.io/helm-charts/ --version 0.27.0 \
         --skip-crds --set "redisOperator.watchNamespace=$ns"
       redis_pass=$(random_password); sentinel_pass=$(random_password); app_pass=$(random_password)
-      lab create secret generic catalog-redis-password --from-literal=password="$redis_pass"
-      lab create secret generic catalog-redis-sentinel-password --from-literal=password="$sentinel_pass"
+      create_data_secret catalog-redis-password --from-literal=password="$redis_pass"
+      create_data_secret catalog-redis-sentinel-password --from-literal=password="$sentinel_pass"
       REDIS_NODE_PASSWORD_SHA256="$(digest "$redis_pass")" REDIS_APP_PASSWORD_SHA256="$(digest "$app_pass")" \
         envsubst < "$dir/redis-user.acl.template" > "$root/user.acl"
-      lab create secret generic catalog-redis-acl --from-file="user.acl=$root/user.acl"
+      if [[ "$verification" == roles ]]; then
+        create_sops_data_secret catalog-redis-acl "--from-literal=user.acl=$(cat "$root/user.acl")"
+      else
+        lab create secret generic catalog-redis-acl --from-file="user.acl=$root/user.acl"
+      fi
       ;;
   esac
 
@@ -246,6 +262,12 @@ PYTHON
       for host in $hosts; do retry 35 redis_marker "$host" store:products:cheapest "$marker"; done
       ;;
   esac
+
+  if [[ "$verification" == roles ]]; then
+    verify_data_roles > "$evidence/result.txt"
+    cat "$evidence/result.txt"
+    return
+  fi
 
   [[ "$leader" =~ ^catalog-(galera|mongo|redis)-[0-2]$ ]]
   snapshot before

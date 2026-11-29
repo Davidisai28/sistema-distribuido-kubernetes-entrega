@@ -116,7 +116,7 @@ def configure(base):
         write(path, workload)
 
     master = base / "wazuh_managers/wazuh_conf/master.conf"
-    profile = master.read_text()
+    profile = master.read_text().replace("wazuh-cluster.wazuh", f"wazuh-cluster.{NAMESPACE}")
     profile, response_blocks = re.subn(
         r"<!--\s*<active-response>.*?</active-response>\s*-->",
         "<active-response><disabled>yes</disabled></active-response>",
@@ -125,7 +125,7 @@ def configure(base):
     )
     if response_blocks != 1:
         raise ValueError("Expected one upstream active-response block")
-    profile = profile.replace("<log_format>plain</log_format>", "<log_format>json</log_format>")
+    profile = profile.replace("<log_format>plain</log_format>", "<log_format>plain,json</log_format>")
     profile = profile.replace("/var/ossec/etc/sslmanager.cert", "/enrollment-tls/tls.crt")
     profile = profile.replace("/var/ossec/etc/sslmanager.key", "/enrollment-tls/tls.key")
     xml = ElementTree.fromstring(f"<configuration>{profile}</configuration>")

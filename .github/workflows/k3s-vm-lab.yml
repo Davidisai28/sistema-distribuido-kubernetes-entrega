@@ -6,20 +6,20 @@ permissions:
 jobs:
   quorum:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 42
     steps:
     - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       with:
         persist-credentials: false
-    - name: Install virtual machine tools
+    - name: Instalar herramientas de máquinas virtuales
       timeout-minutes: 5
       run: |
         sudo apt-get update -qq
         sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
-    - name: Provision servers and verify quorum
-      timeout-minutes: 23
+    - name: Aprovisionar servidores y verificar el quórum
+      timeout-minutes: 35
       run: bash .github/scripts/k3s-vm-lab.sh
-    - name: Upload evidence
+    - name: Guardar evidencias
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:

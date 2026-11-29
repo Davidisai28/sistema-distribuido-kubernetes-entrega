@@ -48,7 +48,7 @@ sudo ip link set "$bridge" up
 guest_ip() { printf '%s.%s' "$subnet" "$((10+$1))"; }
 guest() {
   local id=$1; shift
-  timeout 20 ssh "${ssh_opts[@]}" "ubuntu@$(guest_ip "$id")" "$@"
+  timeout 50 ssh "${ssh_opts[@]}" "ubuntu@$(guest_ip "$id")" "$@"
 }
 start() {
   local i=$1 mac="52:54:00:33:00:0$1"
@@ -108,7 +108,10 @@ for i in 1 2 3; do
   {
     printf 'token: "%s"\nnode-ip: "%s"\ntls-san: ["%s"]\n' "$token" "$(guest_ip "$i")" "$(guest_ip "$i")"
     if [[ "$i" == 1 ]]; then printf 'cluster-init: true\n'; else printf 'server: "https://%s:6443"\n' "$(guest_ip 1)"; fi
-    printf '%s\n' 'disable: [traefik, servicelb, metrics-server, local-storage, coredns]' 'write-kubeconfig-mode: "0600"'
+    # El ensayo cubre el plano de control. Flannel provocó el cierre de K3s
+    # en la segunda VM emulada al vencer su lease durante el arranque.
+    printf '%s\n' 'disable-agent: true' 'egress-selector-mode: cluster' \
+      'disable: [traefik, servicelb, metrics-server, local-storage, coredns]' 'write-kubeconfig-mode: "0600"'
   } | guest "$i" 'sudo install -m 600 /dev/stdin /etc/rancher/k3s/config.yaml'
   guest "$i" 'sudo tee /etc/systemd/system/k3s.service >/dev/null; sudo systemctl enable --now k3s.service' <<'UNIT'
 [Unit]
@@ -132,22 +135,21 @@ for i in 1 2 3; do grep -Ex 'kvm|qemu' "$evidence/identity-$i.txt"; done
 
 kube() {
   local i=$1; shift
-  kubectl --kubeconfig "$root/kube-$i.yaml" --request-timeout=8s "$@"
+  local command
+  printf -v command '%q ' sudo k3s kubectl --request-timeout=25s "$@"
+  guest "$i" "$command"
 }
 for i in 1 2 3; do
-  guest "$i" 'sudo cat /etc/rancher/k3s/k3s.yaml' |
-    sed "s/127.0.0.1:6443/$(guest_ip "$i"):6443/" > "$root/kube-$i.yaml"
+  await 100 kube "$i" get --raw=/readyz > "$evidence/api-readiness-before-$i.txt"
 done
-kube 1 wait --for=condition=Ready nodes --all --timeout=100s --request-timeout=105s
-kube 1 get nodes -o wide | tee "$evidence/nodes-before.txt"
 etcd() {
   local i=$1; shift
   local tls=/var/lib/rancher/k3s/server/tls/etcd
   guest "$i" sudo etcdctl --endpoints=https://127.0.0.1:2379 --dial-timeout=4s --command-timeout=6s \
     "--cacert=$tls/server-ca.crt" "--cert=$tls/client.crt" "--key=$tls/client.key" "$@"
 }
-for i in 1 2 3; do etcd "$i" endpoint status -w json > "$evidence/etcd-before-$i.json"; done
-etcd 1 member list -w json > "$evidence/etcd-members-before.json"
+for i in 1 2 3; do await 75 etcd "$i" endpoint status -w json > "$evidence/etcd-before-$i.json"; done
+await 75 etcd 1 member list -w json > "$evidence/etcd-members-before.json"
 leader=$(python3 - "$evidence" <<'PY'
 import json
 from pathlib import Path
@@ -174,7 +176,9 @@ etcd "$survivor" endpoint status -w json > "$evidence/etcd-during.json"
 start "$leader"
 await 300 guest "$leader" true
 await 180 kube "$leader" get --raw=/readyz
-kube "$survivor" wait --for=condition=Ready nodes --all --timeout=100s --request-timeout=105s
+for i in 1 2 3; do
+  await 90 kube "$i" get --raw=/readyz > "$evidence/api-readiness-after-$i.txt"
+done
 kube "$leader" -n parcial3-quorum get configmap evidence -o json | tee "$evidence/api-after.json" |
   jq -e '.data.before=="present" and .data.during=="present"'
 etcd "$leader" member list -w json > "$evidence/etcd-members-after.json"

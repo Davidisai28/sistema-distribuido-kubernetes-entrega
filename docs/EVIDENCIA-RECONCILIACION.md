@@ -77,3 +77,19 @@ verificaron con JMeter. [Ejecución](https://github.com/Davidisai28/sistema-dist
 
 El porcentaje de solicitudes de hasta 250 ms fue 100 % en cada ventana.
 SHA-256 de `slo.json`: `bc146bcf7b18d414a310facda2060f5cc934f56e28bc257e75ac91315a32760b`.
+
+## Credenciales de datos y permisos mínimos
+
+El 29 de noviembre de 2026, tres runners efímeros usaron configuraciones de
+operadores del repositorio. La prueba cifró las credenciales efectivas con
+SOPS y claves age generadas por corrida, comprobó que los campos quedaran
+cifrados y descifró el manifiesto para crear los Secrets de Kubernetes.
+Cada artefacto conserva la huella SHA-256 del documento cifrado y el
+resultado de las consultas. Los archivos de credenciales y las claves
+privadas quedaron fuera de los artefactos.
+
+| Motor | Pruebas positivas y negativas | Evidencia |
+| --- | --- | --- |
+| MariaDB | El lector hizo `SELECT` y recibió el error 1142 al intentar `INSERT`. | [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285225473) · [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285225473/artifacts/15319108834) |
+| MongoDB | El lector consultó reseñas y el escritor insertó. Se denegaron la escritura del lector, el borrado por el escritor y su escritura fuera de la colección autorizada. | [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285228144) · [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285228144/artifacts/15320037744) |
+| Redis | La cuenta de catálogo leyó y escribió en la clave autorizada. Las operaciones sobre una clave fuera del alcance y sobre la configuración devolvieron `NOPERM`. | [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285231149) · [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46285231149/artifacts/15319613579) |
