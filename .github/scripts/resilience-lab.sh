@@ -79,6 +79,12 @@ DOCKERFILE
     kube -n "$app_ns" get pods,pvc -o json > "$evidence/catalog-$1.json"
     rabbit_snapshot "rabbitmq-$1"
   }
+  sql() {
+    kube -n "$app_ns" exec catalog-sql-0 -- sh -ec '
+      export MYSQL_PWD="$MARIADB_PASSWORD"
+      exec mariadb --user=catalog --batch --skip-column-names catalog --execute "$1"
+    ' sh "$1"
+  }
   catalog() {
     curl -fsS --max-time 8 http://127.0.0.1:18084/api/products/cheapest |
       jq -eSc 'select(length == 10 and any(.[]; .sku == "ST-001"))' > "$evidence/products-$1.json"
@@ -89,8 +95,13 @@ DOCKERFILE
   }
   now() { date -u +%s%3N; }
 
+  local marker="P8.2 ${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+  [[ "$marker" =~ ^P8[.]2\ [0-9]+-[0-9]+$ ]]
+  sql "UPDATE products SET description='$marker' WHERE sku='ST-001';"
   snapshot before
   catalog before
+  jq -e --arg marker "$marker" 'any(.[]; .sku == "ST-001" and .description == $marker)' \
+    "$evidence/products-before.json"
   python3 docs/phase8-resilience-slo.py prepare "$root/resilience.jmx" --seconds 480 --interval-ms 100
   "$jmeter/bin/jmeter" -n -t "$root/resilience.jmx" -Jport=18084 \
     -Jjmeter.save.saveservice.output_format=csv -Jjmeter.save.saveservice.timestamp_format=ms \
@@ -210,7 +221,14 @@ YAML
   kube -n "$app_ns" --request-timeout=95s delete pod catalog-sql-0 --timeout=90s
   kube -n "$app_ns" --request-timeout=125s rollout status statefulset/catalog-sql --timeout=120s
   [[ $(kube -n "$app_ns" get pod catalog-sql-0 -o jsonpath='{.metadata.uid}') != "$sql_uid" ]]
-  catalog after-sql-restart
+  sql "SELECT description FROM products WHERE sku='ST-001';" > "$evidence/sql-after-restart.txt"
+  [[ $(cat "$evidence/sql-after-restart.txt") == "$marker" ]]
+  # This final persistence check runs after JMeter. Record HTTP convergence
+  # separately so transient database reconnects cannot affect the SLO report.
+  curl -fsS --retry 10 --retry-connrefused --retry-delay 2 --retry-max-time 30 --max-time 8 \
+    --output "$root/catalog-after-sql.json" http://127.0.0.1:18084/api/products/cheapest \
+    2> "$evidence/sql-api-reconnect.log"
+  jq -eSc '.' "$root/catalog-after-sql.json" > "$evidence/products-after-sql-restart.json"
   snapshot after-sql-restart
   for phase in after-pod during-node after after-sql-restart; do
     cmp "$evidence/products-before.json" "$evidence/products-$phase.json"
