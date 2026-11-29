@@ -59,5 +59,5 @@ verify_data_roles() {
       expect_denial 'NOPERM' redis_app "$redis_host" SET outside:scope "$marker"
       expect_denial 'NOPERM' redis_app "$redis_host" CONFIG GET dir
       printf '%s\n' 'Redis: lectura y escritura de caché autorizadas; clave ajena y configuración denegadas.' ;;
-  esac | tee "$evidence/result.txt"
+  esac
 }

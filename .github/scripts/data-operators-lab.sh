@@ -264,7 +264,8 @@ PYTHON
   esac
 
   if [[ "$verification" == roles ]]; then
-    verify_data_roles
+    verify_data_roles > "$evidence/result.txt"
+    cat "$evidence/result.txt"
     return
   fi
 
