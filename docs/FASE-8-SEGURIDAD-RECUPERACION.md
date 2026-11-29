@@ -132,7 +132,7 @@ La primera comparación de RabbitMQ incluyó el campo de vhost en los
 objetos. El procedimiento compara las definiciones consultadas desde el
 endpoint del vhost nuevo y normaliza ese campo de ámbito.
 
-## Estado final y alcance pendiente
+## Estado final y alcance de la recuperación
 
 El nodo, los servicios, cert-manager y el pod Redis de restauración quedaron
 `Ready`. El worker registró cuatro reinicios durante la interrupción de
@@ -148,9 +148,11 @@ Los registros locales `tls.log`, `access.log`, `persistence.log`,
 registró SHA-256 de los cuatro respaldos.
 
 El ensayo verificó reinicios de pods, recuperación de la aplicación y
-restauraciones de alcance acotado. Quedan pendientes la recuperación tras
-pérdida del nodo o del disco, la restauración completa en instancias
-independientes de Galera y MongoDB y un procedimiento de respaldo de
-mensajes RabbitMQ. El clúster de un nodo concentra cómputo y almacenamiento.
+restauraciones de alcance acotado. El clúster de un nodo concentra cómputo y
+almacenamiento. La recuperación ante pérdida de disco, la restauración
+completa en instancias independientes de Galera y MongoDB y el respaldo de
+mensajes RabbitMQ requieren procedimientos separados. El ensayo de pérdida
+de nodo en el runner registró disponibilidad, mensajes confirmados y
+persistencia del catálogo. [Resultados del ensayo multinodo](EVIDENCIA-RECONCILIACION.md#resiliencia-en-el-runner-de-entrega)
 La prueba de Redis conserva el TTL de los datos restaurados y el pod
 de destino usa almacenamiento temporal.

@@ -1,11 +1,14 @@
-# Fase 4 · CI/CD sin despliegue
+# Fase 4 · Integración continua y cadena de suministro
 
 `ci.yml` ejecuta ESLint y pruebas Node.js 22, valida los workflows con
 actionlint y renderiza `dev` y `prod` con Kustomize y kubeconform. El workflow
 reutilizable `images.yml` construye web, API y worker para `linux/amd64`.
 `terraform.yml` valida la referencia histórica con fmt, init sin backend,
 validate, TFLint recursivo y Checkov. Estas tareas usan permisos de lectura
-y no requieren credenciales de AWS ni un clúster.
+y no requieren credenciales de AWS ni un clúster preexistente. El ensayo de
+estado remoto crea un PostgreSQL temporal para verificar el bloqueo. El
+bootstrap de Flux se ejecutó por separado, mediante el escenario manual
+`flux` del laboratorio K3s. [Estado remoto](../infra/terraform/README.md#estado-remoto-y-bloqueo-con-postgresql) · [Bootstrap de Flux](../docs/EVIDENCIA-RECONCILIACION.md#bootstrap-de-flux-mediante-terraform)
 
 El escaneo Trivy guarda un SBOM CycloneDX, el informe de vulnerabilidades y los
 metadatos de imagen. El gate bloquea vulnerabilidades altas y críticas con
@@ -50,8 +53,10 @@ validación de lectura y consultan el plan en la corrida.
 
 CI construye y escanea imágenes sin llamar a `release.yml`.
 `release-preview.yml` genera artefactos manuales. El workflow de
-publicación conserva su implementación y permanece separado de estas
-validaciones.
+publicación conserva su implementación y permanece deshabilitado en el
+repositorio de entrega. El workflow de solo lectura verificó los digests,
+las firmas OIDC y las atestaciones de imágenes publicadas previamente.
+[Verificación en GHCR](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834)
 
 La publicación vuelve a construir y escanear las tres imágenes con el script
 existente antes de autenticarse con el `GITHUB_TOKEN` efímero. Publica

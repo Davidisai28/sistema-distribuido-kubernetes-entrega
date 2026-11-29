@@ -1,79 +1,204 @@
-# Parcial 3 de Sistemas Distribuidos
+# Sistema distribuido de tres capas en Kubernetes
 
-Migración a Kubernetes de un catálogo web con reseñas. El proyecto comprueba qué ocurre con las solicitudes, las escrituras asíncronas y los datos persistentes cuando fallan componentes de un sistema distribuido. La implementación sigue el [plan oficial del profesor](https://github.com/tuxtter/distributedsystems/blob/main/PLATFORM-MIGRATION-PLAN.md).
+**Proyecto de Sistemas Distribuidos · Parcial 3**
+
+Este proyecto desarrolla la migración de una aplicación de catálogo y reseñas desde una arquitectura basada en Docker Compose hacia una plataforma orquestada con **Kubernetes (K3s)**. Conserva la separación entre presentación, aplicación y datos, e incorpora mensajería asíncrona, replicación, automatización de infraestructura, seguridad, observabilidad y pruebas de recuperación ante fallos.
+
+La implementación toma como referencia el [plan de migración de Sistemas Distribuidos](https://github.com/tuxtter/distributedsystems/blob/main/PLATFORM-MIGRATION-PLAN.md) y reúne tanto los servicios desplegados en la VM de trabajo como las configuraciones y los laboratorios reproducibles utilizados para evaluar escenarios distribuidos.
+
+## Arquitectura general
+
+```mermaid
+flowchart LR
+    gh["Repositorio GitHub"] -->|Push / Pull Request| gha["GitHub Actions<br/>Pruebas, compilación y análisis"]
+    gha -->|Verificación por digest| reg[("GHCR<br/>Registro de contenedores")]
+    gh --> gitops["Manifiestos declarativos<br/>Kustomize / GitOps"]
+    tf["Terraform<br/>Infraestructura como código"] -->|Bootstrap probado| flux["FluxCD"]
+    tf -.->|Definiciones de infraestructura| k3s
+    gitops -.->|Reconciliación| flux
+    flux -.-> k3s
+
+    cliente["Cliente / navegador"] --> entrada["Entrada HTTPS<br/>VM de entrega"]
+    entrada --> ing
+
+    subgraph k3s["Plataforma K3s · servicios, perfiles y laboratorios"]
+        ing["Traefik<br/>Ingress + TLS"] --> web["Nginx<br/>Catálogo web"]
+        web --> api["API Node.js"]
+        api --> proxy["ProxySQL"]
+        proxy --> galera[("MariaDB Galera")]
+        api --> redis[("Redis / Sentinel")]
+        api -->|Publicación de eventos| mq[["RabbitMQ<br/>Colas quorum"]]
+        mq --> worker["Worker"]
+        worker --> mongo[("MongoDB<br/>Replica set")]
+        worker --> redis
+
+        web -.->|Telemetría| otel["OpenTelemetry Collector"]
+        api -->|OTLP| otel
+        worker -->|OTLP| otel
+        otel --> lgtm["Grafana · Loki<br/>Tempo · Mimir"]
+
+        wazuhagent["Wazuh<br/>Agentes / DaemonSet"] -.-> wazuh["Wazuh<br/>Manager · Indexer · Dashboard"]
+    end
+
+    nagios["Nagios<br/>Supervisión externa"] -.->|HTTP / TLS / disponibilidad| ing
+```
+
+El diagrama presenta la **arquitectura integral del proyecto** y las relaciones entre sus componentes. La VM, los perfiles declarados y los laboratorios reproducibles representan distintos entornos de despliegue y validación.
 
 ## Arquitectura de tres capas
 
 | Capa | Componentes | Función |
 | --- | --- | --- |
-| Presentación | Traefik, Services y Nginx | Entrada HTTPS y entrega de la interfaz del catálogo. |
-| Aplicación | API Node.js, RabbitMQ y worker | Consulta del catálogo, publicación y procesamiento asíncrono de reseñas. |
-| Datos | MariaDB Galera y ProxySQL, MongoDB y Redis Sentinel | Catálogo SQL, persistencia de reseñas y caché, respectivamente. |
+| **Presentación** | Nginx, Traefik, Services e Ingress | Entrega de la interfaz, enrutamiento y acceso HTTPS al catálogo. |
+| **Aplicación** | API Node.js, RabbitMQ y worker | Consultas, publicación de eventos y procesamiento asíncrono de reseñas. |
+| **Datos** | MariaDB Galera, ProxySQL, MongoDB y Redis | Catálogo de productos, persistencia de reseñas y almacenamiento en caché. |
 
-```mermaid
-flowchart LR
-    C[Navegador] --> T[Traefik · HTTPS]
-    T --> W[Nginx]
-    T --> A[API Node.js]
-    W --> A
-    A --> P[ProxySQL / Galera]
-    A --> R[Redis]
-    A --> Q[RabbitMQ]
-    Q --> B[Worker]
-    B --> M[MongoDB]
-    B --> R
+La API utiliza la información del catálogo SQL y la caché de Redis para responder consultas. Las reseñas se publican como eventos en RabbitMQ y un worker se encarga de su persistencia en MongoDB. Este diseño separa las solicitudes HTTP del procesamiento de tareas y permite aplicar mecanismos de confirmación, reintento e idempotencia.
+
+## Tecnologías y herramientas
+
+| Área | Tecnologías |
+| --- | --- |
+| Contenedores y orquestación | Docker, K3s, Kubernetes, Kustomize y Helm |
+| Infraestructura declarativa | Terraform y FluxCD |
+| Entrada y certificados | Traefik, Ingress y cert-manager |
+| Datos y mensajería | MariaDB Galera, ProxySQL, MongoDB, Redis Sentinel y RabbitMQ |
+| Integración continua y cadena de suministro | GitHub Actions, GHCR, Trivy, Cosign y SBOM CycloneDX |
+| Seguridad | NetworkPolicies, RBAC, SOPS, age, Kyverno, controles CIS y recursos de Wazuh |
+| Observabilidad | OpenTelemetry, Grafana, Loki, Tempo, Mimir y Nagios |
+| Validación y resiliencia | GitHub Actions, JMeter, escenarios de caos y pruebas de recuperación |
+
+## Organización del repositorio
+
+| Ruta | Contenido |
+| --- | --- |
+| [`web/`](web/) | Interfaz del catálogo, Nginx y recursos de presentación. |
+| [`application/`](application/) | API Node.js, worker, publicación de mensajes y pruebas. |
+| [`clusters/`](clusters/) | Base Kustomize, overlays `dev` y `prod`, operadores, políticas y servicios. |
+| [`infra/terraform/`](infra/terraform/) | Módulos, perfiles y validaciones de infraestructura como código. |
+| [`observability/`](observability/) | Instrumentación, recolectores, paneles y reglas de monitoreo. |
+| [`security/`](security/) | Controles de acceso, secretos, políticas y procedimientos de seguridad. |
+| [`.github/workflows/`](.github/workflows/) | Automatizaciones de integración continua y laboratorios. |
+| [`docs/`](docs/) | Guías de operación, arquitectura y registros de pruebas. |
+| [`evidencias/`](evidencias/) | Evidencias técnicas de los escenarios desarrollados. |
+
+## Despliegue y acceso al sistema
+
+El entorno de entrega se ejecuta en una VM Ubuntu con un clúster K3s administrado mediante k3d. Su configuración de desarrollo agrupa el catálogo web, la API, el worker, los motores de datos y los servicios de observabilidad. Los recursos Kubernetes se organizan por namespaces y se gestionan mediante manifiestos versionados.
+
+El acceso HTTPS utiliza **Traefik e Ingress**, con un certificado gestionado por cert-manager, autenticación básica y limitación de solicitudes. En la VM se configuró una entrada persistente administrada por systemd para permitir el acceso desde Windows a través de la red del laboratorio.
+
+```text
+Cliente Windows → VM Ubuntu → entrada HTTPS → Traefik → Nginx → API
 ```
 
-El diagrama representa el flujo lógico. Las réplicas y los operadores disponibles dependen del perfil desplegado.
+Desde Windows se comprobó la conectividad, la respuesta HTTP 200 del catálogo con autenticación y la respuesta HTTP 401 de la ruta protegida sin credenciales. Durante la prueba, los servicios anteriores de HAProxy y Keepalived estaban detenidos. La conectividad se comprobó con `-k`. Otro ensayo verificó el nombre del host y la confianza de la CA. [Prueba de confianza TLS](docs/FASE-8-SEGURIDAD-RECUPERACION.md#https-y-autenticación)
 
-## Entornos y alcance
+[Ver evidencia de acceso HTTPS y sustitución de balanceadores](docs/evidencias/P8.5-RETIRO-BALANCEADORES.md)
 
-| Entorno | Estado |
-| --- | --- |
-| VM con `parcial3-dev` | K3s de un servidor con Traefik, PVC `local-path` y Compose en paralelo. Un único nodo concentra el riesgo físico. |
-| Configuración objetivo | Overlays `dev` y `prod`, distribución de pods, HPA/PDB, almacenamiento replicado y componentes de observabilidad versionados. |
-| Laboratorios temporales | GitHub Actions ejecutó ensayos de quórum etcd, datos replicados, MetalLB L2, controles CIS, resiliencia y DNS ponderado. |
+La [guía de despliegue](clusters/README.md) reúne el orden de preparación de namespaces, Secrets, operadores, manifiestos y comprobaciones de los servicios.
 
-## Estructura
+## Persistencia, replicación y mensajería
 
-| Directorio | Contenido |
-| --- | --- |
-| [web/](web/) y [application/](application/) | Interfaz Nginx, API y worker, pruebas y Dockerfiles. |
-| [clusters/](clusters/) | Base Kustomize, overlays, operadores, colas, políticas y monitoreo. |
-| [infra/terraform/](infra/terraform/) | Módulos de referencia, perfiles locales k3d y configuración de backend de ejemplo. |
-| [observability/](observability/) y [security/](security/) | OpenTelemetry, Helm, reglas de alerta, controles y resultados CIS. |
-| [.github/](.github/) | Workflows y scripts de validación. |
-| [docs/](docs/) y [evidencias/](evidencias/) | Procedimientos, matriz, documentación por fases y registros históricos. |
+La plataforma utiliza varios motores especializados para distribuir responsabilidades:
 
-## Despliegue y operación
+- **MariaDB Galera y ProxySQL:** almacenamiento del catálogo, replicación SQL y selección de backend.
+- **MongoDB:** almacenamiento de reseñas con escenarios de réplica y elección de primario.
+- **Redis Sentinel:** caché, supervisión del primario y persistencia mediante AOF.
+- **RabbitMQ:** publicación y consumo de eventos, colas quorum y confirmación de mensajes.
 
-Para un entorno de desarrollo aislado, sigue el [orden de instalación](clusters/README.md). Valida ambos overlays, prepara los Secrets fuera de Git e instala los operadores antes de sus recursos. Comprueba el Ingress, los endpoints de salud, el worker y los PVC antes de generar tráfico. Docker Compose conserva el entorno anterior. [Documentación de la arquitectura Compose](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/blob/6bc30444dfd745d4b2d9e71a7142231708c0f020/README.md)
+Las pruebas multinodo realizadas en laboratorios aislados evaluaron recuperación de miembros, elecciones de primario, conservación de escrituras y vínculos de almacenamiento. También se desarrollaron mecanismos de reintento, cola de mensajes no procesados (DLQ), invalidación y calentamiento de caché.
+
+La documentación incluye procedimientos de respaldo y restauración de datos y definiciones de los servicios. Los [runbooks](docs/FASE-8-RUNBOOKS.md) reúnen las acciones de operación y recuperación.
+
+## Infraestructura como código e integración continua
+
+**Terraform** organiza la infraestructura mediante módulos y perfiles diferenciados para desarrollo y producción. Las validaciones incluyen formato, validación de configuración, análisis estático, planes por entorno y pruebas de estado remoto con bloqueo. También se realizó un bootstrap de **FluxCD** mediante Terraform en un laboratorio aislado y se comprobó su reconciliación con una revisión de Git.
+
+**GitHub Actions** automatiza pruebas de la aplicación, comprobaciones de configuración, construcción y análisis de imágenes, además de laboratorios reproducibles. El repositorio utiliza Pull Requests y verificaciones obligatorias para incorporar cambios a `main`.
+
+La CI construye y escanea las imágenes. Un workflow separado verifica por digest las imágenes ya publicadas en GHCR, incluidas las firmas OIDC con Cosign y las atestaciones SBOM CycloneDX. La publicación automática permanece deshabilitada en este repositorio.
+
+### Comandos de validación
 
 ```bash
+# Validar manifiestos Kubernetes
 bash clusters/validate.sh
+
+# Validar configuración de observabilidad
 bash observability/validate.sh
+
+# Generar planes locales de Terraform
 bash .github/scripts/terraform-local.sh plan dev
 bash .github/scripts/terraform-local.sh plan prod
 ```
 
-Los planes k3d generan configuraciones sin aprovisionar recursos. La [guía de CI](.github/CI.md) detalla los controles automáticos. La publicación de imágenes, los despliegues y `terraform apply` permanecen fuera de la ejecución automática.
+Estos comandos permiten revisar configuraciones y generar planes locales; la preparación completa del entorno está detallada en las guías de cada componente.
 
-## Disponibilidad y recuperación
+## Seguridad
 
-Galera mantiene el catálogo replicado en el perfil HA y ProxySQL enruta SQL. MongoDB conserva reseñas mediante un replica set; Redis Sentinel supervisa la elección del primario y RabbitMQ usa colas quorum. Las pruebas de failover multinodo se ejecutaron en laboratorios aislados. Los PVC de `parcial3-dev` usan almacenamiento ligado al nodo. El overlay de producción referencia `parcial3-replicated`; su disponibilidad depende de instalar y probar la clase en el entorno objetivo.
+Se integraron controles de seguridad en el acceso a la aplicación, las cargas Kubernetes y la cadena de suministro:
 
-Los [runbooks](docs/FASE-8-RUNBOOKS.md) cubren despliegue, rollback, pérdida de nodo, backlog y seguridad. Se verificaron restauraciones de muestra para MariaDB, MongoDB, RabbitMQ y Redis. La recuperación integral tras perder el host sigue abierta. [Persistencia](docs/ALMACENAMIENTO-PROD.md) · [Evidencia de restauración](docs/FASE-8-SEGURIDAD-RECUPERACION.md)
+- HTTPS con Traefik y gestión de certificados.
+- Autenticación básica y limitación de solicitudes en el Ingress.
+- NetworkPolicies, RBAC y políticas de admisión.
+- Ejecución de contenedores con permisos restringidos y pruebas de endurecimiento CIS.
+- Gestión de secretos con **SOPS y age**.
+- Verificación de permisos mínimos y operaciones permitidas y rechazadas en MariaDB, MongoDB y Redis.
+- Escaneo de imágenes, firmas Cosign, SBOM y políticas de verificación con Kyverno.
+- Configuraciones y laboratorios de Wazuh para agentes, reglas de auditoría y componentes de análisis de seguridad.
 
-## Seguridad y observabilidad
+Las verificaciones de gestión de secretos utilizaron credenciales efímeras y entornos aislados, sin almacenar claves privadas en el repositorio. Los mecanismos están descritos en la [documentación de seguridad](security/README.md).
 
-Los manifiestos incluyen NetworkPolicies, permisos mínimos, sondas y TLS de Ingress. En dev se verificaron autenticación y límites de solicitudes. Un laboratorio complementó el benchmark CIS con pruebas de admisión y permisos. La verificación de GHCR leyó tres digests y comprobó sus firmas OIDC y SBOM. [Controles CIS](security/CIS-HALLAZGOS.md) · [Verificación GHCR](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834)
+## Observabilidad y monitoreo
 
-OpenTelemetry instrumenta el navegador, la API y el worker. El chart declara agentes y gateway para enviar trazas a Tempo, métricas a Mimir y logs a Loki, con Grafana para visualización. La guía identifica los ensayos y el alcance del perfil; Nagios cubre los chequeos externos. [Observabilidad y SLO](observability/README.md)
+La aplicación incorpora instrumentación con OpenTelemetry y una plataforma de observabilidad organizada alrededor de **Grafana, Loki, Tempo y Mimir**. Los recolectores procesan señales de los servicios y permiten relacionar eventos de aplicación con registros, métricas y trazas distribuidas.
 
-## Resultados y documentación
+Se implementaron configuraciones de paneles, alertas, indicadores RED y objetivos de nivel de servicio (SLO). Los laboratorios comprobaron la recepción de telemetría y las consultas a los componentes de observabilidad. **Nagios** complementa la supervisión con comprobaciones externas de disponibilidad, HTTP y TLS.
 
-El balance previo registrado es **32/40 (80 %)** con la fase 5 exenta. Se verificaron **P1.4 y P4.1** en este cierre. El total de **34/40 (85 %)** queda sujeto a conciliar el desglose del balance previo. [CI en PR](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282373156) · [Terraform en main](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282278900)
+[Consultar observabilidad y SLO](observability/README.md)
 
-La [matriz de cumplimiento](docs/FASE-8-REPORTE-FINAL.md) conserva la trazabilidad y distingue el corte histórico, los resultados de entrega y los límites. MetalLB validó el acceso por VIP en el puente Docker de un runner. El canario DNS ponderado completó 395 lecturas en laboratorio. El ensayo de tres VM emuladas no estabilizó la tercera API ni acreditó quórum tras perder al líder. [MetalLB](docs/FASES-1-2-MULTINODO.md) · [Canario DNS](docs/FASE-8-RUNBOOKS.md#evidencia-de-corte-ponderado-en-laboratorio) · [Ensayo de tres VM](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46240241547)
+## Pruebas y resultados
 
-[GitHub Actions](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions) · [Evidencias versionadas](evidencias/) · [Wiki de GitHub](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/wiki) · [Páginas de la Wiki por fases](docs/wiki/Home.md)
+El sistema se evaluó mediante comprobaciones funcionales y escenarios de recuperación, tanto en el despliegue de la VM como en laboratorios automatizados.
+
+| Área | Pruebas realizadas |
+| --- | --- |
+| Aplicación | Consultas al catálogo, procesamiento de reseñas y rutas de salud. |
+| Datos | Replicación, elección de primario, escrituras y recuperación de información. |
+| RabbitMQ | Publicación confirmada, colas quorum y recuperación de mensajes. |
+| Resiliencia | Fallos controlados de Pod y nodo, y medición de disponibilidad y latencia. |
+| Tráfico | Ensayos de distribución DNS ponderada y reversión. |
+| Entrada HTTPS | Acceso desde Windows, autenticación y enrutamiento por Traefik. |
+| Seguridad | Control de acceso, permisos mínimos, cifrado de secretos y análisis de imágenes. |
+| Observabilidad | Recepción de telemetría, consultas y comprobaciones externas. |
+| Automatización | CI, validación de Terraform y bootstrap de FluxCD. |
+
+El laboratorio de resiliencia cumplió los objetivos de disponibilidad y latencia en las cinco ventanas de medición, con una **disponibilidad mínima del 99,77 %** y una **latencia p95 máxima de 4 ms** en ese escenario. También se comprobó la recuperación de mensajes RabbitMQ y se verificó la persistencia del catálogo tras la recuperación de MariaDB. [Mediciones y alcance del ensayo](docs/EVIDENCIA-RECONCILIACION.md#resiliencia-en-el-runner-de-entrega)
+
+### Evidencias seleccionadas
+
+- [Integración continua y construcción de imágenes](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282875748)
+- [Validaciones de Terraform](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282706012)
+- [Bootstrap de FluxCD mediante Terraform](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46291099936)
+- [Resiliencia y conservación de datos](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46229907484)
+- [Verificación de imágenes, firmas y SBOM](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834)
+- [Laboratorio de MetalLB L2](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46230834386)
+- [Acceso HTTPS y sustitución de balanceadores](docs/evidencias/P8.5-RETIRO-BALANCEADORES.md)
+
+Los resultados de cada laboratorio corresponden al escenario y la topología utilizados en su ejecución.
+
+## Guías y documentación
+
+- [Despliegue de Kubernetes](clusters/README.md)
+- [Infraestructura con Terraform](infra/terraform/README.md)
+- [Integración continua](.github/CI.md)
+- [Mensajería y colas](clusters/QUEUES.md)
+- [Seguridad](security/README.md)
+- [Observabilidad](observability/README.md)
+- [Operación y recuperación](docs/FASE-8-RUNBOOKS.md)
+- [Evidencia de la entrada HTTPS](docs/evidencias/P8.5-RETIRO-BALANCEADORES.md)
+
+---
+
+Proyecto desarrollado para la asignatura **Sistemas Distribuidos**, con énfasis en orquestación, comunicación entre servicios, disponibilidad, persistencia, automatización, seguridad y observabilidad.

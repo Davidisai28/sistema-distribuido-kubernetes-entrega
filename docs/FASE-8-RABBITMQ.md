@@ -151,6 +151,8 @@ kubectl -n parcial3-dev rollout status deployment/worker
   La verificación comparó `docker inspect --format '{{.Id}} {{.State.StartedAt}}'`
   con el inventario previo a k3d.
 
-El siguiente bloque de la fase 8 es TLS, seguridad y persistencia. Queda
-validar HTTPS y autenticación en el ingress, revisar los permisos y probar
-respaldo y restauración de datos y definiciones.
+Esta prueba corresponde al broker de dev. El ensayo posterior con tres
+brokers verificó colas quorum, publicaciones confirmadas y recuperación de
+mensajes durante la pérdida de un nodo. Las pruebas de HTTPS, autenticación,
+permisos y restauración de definiciones se registraron por separado.
+[Laboratorio de tres brokers](../clusters/QUEUES.md#p31--laboratorio-automatizado-de-tres-brokers) · [Seguridad y restauración](FASE-8-SEGURIDAD-RECUPERACION.md)

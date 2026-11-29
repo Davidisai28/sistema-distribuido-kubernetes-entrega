@@ -110,3 +110,11 @@ eliminación de los contenedores, la red y el volumen del clúster de prueba.
 
 [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46291099936) ·
 [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46291099936/artifacts/15322515297)
+
+## Referencias de operación
+
+El [procedimiento de corte y reversión](FASE-8-RUNBOOKS.md#dns-sincronización-y-retiro-de-compose)
+reúne las comprobaciones previas al cambio de tráfico. El [registro de acceso
+desde Windows](evidencias/P8.5-RETIRO-BALANCEADORES.md) corresponde a la
+entrada HTTPS de la VM. Los [ensayos de quórum](QUORUM-K3S.md) distinguen
+el clúster k3d de las máquinas virtuales emuladas.

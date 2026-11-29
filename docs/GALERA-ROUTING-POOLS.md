@@ -76,11 +76,14 @@ sustituyen las pruebas de carga.
 - Inicializador original conservado en Exited (0).
 - Pools desplegados en las tres API.
 
-## 6. Validaciones pendientes
+## 6. Alcance de las pruebas y recuperación multinodo
 
-- Prueba de carga de las API y conexiones SQL.
-- Documentar el comportamiento durante fallos de nodos
-  como parte del plan formal de resiliencia.
+Las comprobaciones de VIP y pools de esta guía corresponden a Compose.
+En Kubernetes se ensayó la recuperación del grupo Galera y el cambio de
+backend por ProxySQL en un clúster aislado. Para reproducir la evaluación
+de capacidad se deben medir por separado la carga de las API y las
+conexiones SQL, y registrar el comportamiento durante fallos de nodo.
+[Recuperación de Galera y ProxySQL](../clusters/platform/data-operators/README.md#evidencia-de-p24)
 
 ## Prueba de escritura y replicacion mediante VIP
 

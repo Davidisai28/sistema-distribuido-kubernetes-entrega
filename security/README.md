@@ -139,7 +139,10 @@ Las reglas locales detectan respuestas 403 y cambios exitosos sobre
 Secrets, roles o bindings en `ResponseComplete`. La política K3s registra
 metadatos de auditoría. Un sidecar de alertas las
 envía por stdout al Collector y al dashboard Wazuh de Grafana.
-Las pruebas de enrolamiento, detección e ingesta requieren un despliegue aislado.
+El perfil se renderizó y pasó validaciones estáticas. El arranque de
+`analysisd` también se comprobó por separado con la regla 110102 corregida.
+El ensayo integral de Actions aporta diagnóstico del manager, sin verificar
+el enrolamiento y la entrega de alertas de extremo a extremo. [Ejecución del laboratorio](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46289461299)
 
 ## Verificación
 
@@ -161,7 +164,7 @@ usa etiquetas locales y fallaría esta validación. Solo procede tras
 publicar imágenes firmadas y autorizar el despliegue de Kyverno. Dependabot deja definidas las
 actualizaciones de dependencias y workflows.
 
-## Evidencia nueva del 25 de noviembre de 2026
+## Evidencia del 25 de noviembre de 2026
 
 - **Pod Security y RBAC reales.** El API server de dev rechazó en
   `--dry-run=server` un pod privilegiado con `hostPID` y aceptó otro
@@ -184,13 +187,19 @@ actualizaciones de dependencias y workflows.
 - **Wazuh.** El render fijado produjo 19 recursos válidos, con
   Services internos, sin Secrets incrustados ni tokens de las cargas.
   Los casos sintéticos de auditoría y las rutas positivas y negativas
-  por identidad pasaron las pruebas estáticas. Quedan el motor de
-  reglas, el enrolamiento, FIM, rootcheck, detección de vulnerabilidades
-  y la entrega a Grafana o Slack en un laboratorio.
+  por identidad pasaron las pruebas estáticas. El alcance de esta
+  verificación fue el render y los controles declarados.
 - **Secretos y cadena de suministro.** SOPS con age cifró y recuperó
   un valor sintético. Trivy detectó cero secretos en `security/`.
   Kyverno CLI 1.16.4 pasó siete casos de selección de imagen y digest,
   incluidos init y ephemeral containers en el objeto de prueba.
   Cosign verificó localmente una firma de un manifiesto sintético
-  generada con OpenSSL y rechazó sus bytes alterados. Quedan la
-  verificación de firma OIDC de GHCR y la admisión por webhook.
+  generada con OpenSSL y rechazó sus bytes alterados.
+
+## Verificaciones posteriores
+
+Se utilizaron credenciales de laboratorio cifradas con SOPS y age para
+comprobar operaciones permitidas y denegadas en MariaDB, MongoDB y Redis.
+En GHCR se verificaron las firmas OIDC y los SBOM por digest. Un ensayo con
+Kyverno en modo Enforce admitió el digest firmado y rechazó el control sin
+firma en un registro aislado. [Credenciales y roles](../docs/EVIDENCIA-RECONCILIACION.md#credenciales-de-datos-y-permisos-mínimos) · [Firmas y SBOM](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834) · [Admisión con Kyverno](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46202323606)

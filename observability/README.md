@@ -1,4 +1,4 @@
-# Fase 6 · Observabilidad local
+# Fase 6 · Observabilidad del sistema distribuido
 
 El chart Helm de este directorio instala un Collector por nodo y un Collector
 gateway. Los agentes aceptan OTLP, recogen logs CRI de los namespaces del
@@ -149,16 +149,18 @@ El Collector 0.140.1 recibió la misma traza HTTP y de
 publicación/consumo, métricas de API y worker por OTLP y el scrape real
 de RabbitMQ. Los logs JSON HTTP y del worker coincidieron en el ID de
 traza. El agente y el gateway del chart pasaron `otelcol-contrib
-validate`. El ensayo usó un exportador debug y dejó pendientes Tempo,
-Loki, Mimir y Grafana desplegados, además de la traza navegador–Nginx–API
-y la recolección del agente desde Kubernetes.
+validate`. Este ensayo inicial utilizó un exportador de depuración.
+La verificación posterior en la VM consultó Loki, Tempo y Mimir, comprobó
+paneles de Grafana y registró una traza que enlazó navegador, Nginx, API,
+RabbitMQ y worker. [Evidencia de observabilidad en la VM](../docs/EVIDENCIA-RECONCILIACION.md#observabilidad-de-la-vm)
 
 Desde el host de la VM, los plugins de Nagios confirmaron HTTP 401
 para la web protegida, HTTP 200 para `/api/readyz`, TCP 18443 accesible
 y certificado vigente, con expiración el 23 de febrero de 2027. Curl
 confirmó también la CA y el hostname. El ejemplo incluye los cuatro
-checks. Su carga y programación en una instancia externa de Nagios
-quedan pendientes.
+chequeos. Una verificación posterior confirmó la programación de los
+chequeos HTTPS, vigencia TLS y alcance TCP del API server en Nagios Core.
+[Resultados del monitor externo](../docs/EVIDENCIA-RECONCILIACION.md#nagios-externo)
 
 ## Nagios externo para k3d
 

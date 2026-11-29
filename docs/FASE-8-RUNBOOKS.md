@@ -120,8 +120,10 @@ La consulta de solo lectura del 29 de noviembre de 2026 encontró los
 `presentation-entry`, los balanceadores HAProxy y los pares Keepalived
 seguían registrados. En la VM, `ss` mostró la entrada HTTPS de k3d solo
 en `127.0.0.1:18083`. Traefik publicaba una dirección del puente Docker.
-Esta observación caracteriza la VM y deja pendiente la comprobación del
-tráfico de usuarios y de la retirada en producción.
+La observación corresponde a la captura anterior a la habilitación de la
+entrada persistente. En una verificación posterior, Windows alcanzó la
+entrada HTTPS mediante la red del laboratorio. HAProxy y Keepalived
+seguían detenidos. [Verificación de la entrada](evidencias/P8.5-RETIRO-BALANCEADORES.md)
 
 1. Desde clientes fuera de la VM, consultar los registros A/AAAA y los
    TTL desde los resolvers efectivamente usados. Confirmar a qué
@@ -269,7 +271,9 @@ python3 docs/phase8-traffic-rehearsal.py --simulate-failure
   conservaban permisos privados. Se comprobó integridad gzip/cabecera
   MongoDB, cabecera RDB y topología JSON RabbitMQ de 13 colas, dos
   exchanges y cinco bindings. Se mantienen como evidencia previa las
-  restauraciones realizadas. La prueba de pérdida de nodo queda pendiente.
+  restauraciones realizadas. El ensayo posterior en un runner verificó la
+  pérdida y recuperación de un nodo bajo carga.
+  [Resultados del ensayo](EVIDENCIA-RECONCILIACION.md#resiliencia-en-el-runner-de-entrega)
 - **Backlog e incidente, lectura real.** `reviews.created` y
   `catalog.events` tenían un consumidor cada una, cero listos y cero
   sin ACK. `reviews.dlq` conservaba dos mensajes. La identidad del
