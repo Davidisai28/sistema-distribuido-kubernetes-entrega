@@ -15,7 +15,7 @@ La revisión del clúster existente usó consultas de solo lectura en
 | Fase 1 · Bootstrap FluxCD | **Exento condicionado.** Se omitió fase 5 según la aclaración del profesor. La exención del bootstrap depende de que esa aclaración cubra también el punto de fase 1. Los archivos Flux quedan como referencia. |
 | Fase 1 · Controles de IaC en CI | **Implementado sin validar en CI.** El workflow declara fmt, validate, TFLint, Checkov y los planes locales. Esta revisión ejecutó Terraform 1.11.4 para fmt recursivo y validate/plan local. TFLint, Checkov y la ejecución remota quedan pendientes. |
 | Fase 2 · Cargas, ConfigMaps y Services | **Implementado y validado estáticamente.** Render de base (40 objetos), dev (41) y prod (50). Se comprobaron selectores, Services de los StatefulSets y backends de Ingress. En dev, web, API y worker tenían 1/1 réplica disponible. |
-| Fase 2 · Ingress y VIP | **Parcial.** Los Ingress Traefik están presentes en dev y se comprobaron sus referencias por render en los tres perfiles. MetalLB, VIP y conmutación bare metal siguen pendientes. |
+| Fase 2 · Ingress y VIP | **Verificado en laboratorio L2.** Traefik recibió tráfico externo a Kubernetes por una VIP anunciada por MetalLB. La prueba usó el puente Docker de un runner y un backend HTTP de prueba. La validación en la red física queda pendiente si se exige para el entorno objetivo. |
 | Fase 2 · Requests, límites y sondas | **Implementado, estabilidad pendiente.** Se verificaron requests, límites, liveness y readiness en los seis Deployments/StatefulSets declarados. La sonda de MongoDB de 20 s está aplicada en dev y registró un timeout aislado en la ventana observada. |
 | Fase 2 · HPA, PDB y distribución | **Implementado y validado estáticamente.** Prod renderiza 2 HPA de CPU (2–4 réplicas al 70 %), 7 PDB y restricciones por hostname. La API de métricas estaba disponible en dev. El escalado, eviction y drain en prod siguen pendientes. |
 | Fase 2 · Operadores y HA de datos | **Parcial.** RabbitMQ Cluster Operator reconcilia un broker Ready en dev. Véase la tabla de motores para las piezas pendientes. |
@@ -30,6 +30,15 @@ voluntarias por Eviction API. El PDB del primario fijo de Redis bloquea su
 drain voluntario hasta acordar un procedimiento de promoción. Las políticas
 de colocación y los PDB se deben revisar cuando el operador tome control de
 las cargas de datos.
+
+La ejecución [46230834386](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46230834386)
+usó K3s de tres nodos, Traefik y MetalLB nativo en modo L2. El cliente en el
+anfitrión del runner obtuvo la respuesta esperada por `172.29.240.240`,
+resolvió la VIP por ARP y registró el evento de anuncio en
+`k3d-parcial3-ha-dev-server-2`. El
+[artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46230834386/artifacts/15298100602)
+incluye la ruta del cliente, el vecino L2, el Service y el
+`ServiceL2Status`. El escenario manual `metallb` reproduce esta prueba.
 
 ## Plataforma bare metal
 
