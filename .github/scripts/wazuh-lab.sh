@@ -3,7 +3,7 @@ wazuh_lab() (
   set -euo pipefail
   local ns=security-monitoring work="$root/wazuh" manifest="$root/wazuh.yaml"
   local upstream="$root/wazuh-kubernetes-4.14.10/wazuh"
-  local admin_password dashboard_password api_password agent_password grafana_password
+  local admin_password dashboard_password api_password agent_password grafana_password cluster_key
   local grafana_url dashboard_url marker="parcial3-wazuh-audit-$GITHUB_RUN_ID"
   local manager=statefulset/wazuh-manager-master
   local -a tunnels=()
@@ -25,6 +25,7 @@ wazuh_lab() (
         -e "s/${api_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
         -e "s/${agent_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
         -e "s/${dashboard_password:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
+        -e "s/${cluster_key:-ABCDEFGHIJKLMNOP}/[redactado]/g" \
         "$work/wazuh-manager.raw" > "$evidence/wazuh-manager.log"
     fi
   }
@@ -79,7 +80,8 @@ PY
   wazuh create secret generic indexer-cred --from-literal=username=admin --from-literal=password="$admin_password"
   wazuh create secret generic dashboard-cred --from-literal=username=kibanaserver --from-literal=password="$dashboard_password"
   wazuh create secret generic wazuh-api-cred --from-literal=username=wazuh-wui --from-literal=password="$api_password"
-  wazuh create secret generic wazuh-cluster-key --from-literal=key="$(openssl rand -hex 16)"
+  cluster_key=$(openssl rand -hex 16)
+  wazuh create secret generic wazuh-cluster-key --from-literal=key="$cluster_key"
   wazuh create secret generic wazuh-authd-pass --from-file="$work/authd.pass"
   wazuh create secret generic indexer-internal-users --from-file="$work/internal_users.yml"
   wazuh create secret generic indexer-certs --from-file="root-ca.pem=$work/ca.pem" \

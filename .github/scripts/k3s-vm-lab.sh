@@ -48,7 +48,7 @@ sudo ip link set "$bridge" up
 guest_ip() { printf '%s.%s' "$subnet" "$((10+$1))"; }
 guest() {
   local id=$1; shift
-  timeout 20 ssh "${ssh_opts[@]}" "ubuntu@$(guest_ip "$id")" "$@"
+  timeout 50 ssh "${ssh_opts[@]}" "ubuntu@$(guest_ip "$id")" "$@"
 }
 start() {
   local i=$1 mac="52:54:00:33:00:0$1"
@@ -135,14 +135,10 @@ for i in 1 2 3; do grep -Ex 'kvm|qemu' "$evidence/identity-$i.txt"; done
 
 kube() {
   local i=$1; shift
-  kubectl --kubeconfig "$root/kube-$i.yaml" --request-timeout=8s "$@"
+  guest "$i" sudo k3s kubectl --request-timeout=25s "$@"
 }
 for i in 1 2 3; do
-  guest "$i" 'sudo cat /etc/rancher/k3s/k3s.yaml' |
-    sed "s/127.0.0.1:6443/$(guest_ip "$i"):6443/" > "$root/kube-$i.yaml"
-done
-for i in 1 2 3; do
-  kube "$i" get --raw=/readyz > "$evidence/api-readiness-before-$i.txt"
+  await 100 kube "$i" get --raw=/readyz > "$evidence/api-readiness-before-$i.txt"
 done
 etcd() {
   local i=$1; shift
@@ -150,8 +146,8 @@ etcd() {
   guest "$i" sudo etcdctl --endpoints=https://127.0.0.1:2379 --dial-timeout=4s --command-timeout=6s \
     "--cacert=$tls/server-ca.crt" "--cert=$tls/client.crt" "--key=$tls/client.key" "$@"
 }
-for i in 1 2 3; do etcd "$i" endpoint status -w json > "$evidence/etcd-before-$i.json"; done
-etcd 1 member list -w json > "$evidence/etcd-members-before.json"
+for i in 1 2 3; do await 75 etcd "$i" endpoint status -w json > "$evidence/etcd-before-$i.json"; done
+await 75 etcd 1 member list -w json > "$evidence/etcd-members-before.json"
 leader=$(python3 - "$evidence" <<'PY'
 import json
 from pathlib import Path

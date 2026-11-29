@@ -36,8 +36,8 @@ jobs:
       - name: Instalar el cliente AMQP con el lockfile de la aplicación
         if: inputs.scenario == 'rabbitmq' || inputs.scenario == 'resilience'
         run: npm --prefix application ci --ignore-scripts
-      - name: Reservar espacio para los tres miembros de MongoDB
-        if: (inputs.scenario == 'datos-mongo' || inputs.scenario == 'roles-mongo') && runner.environment == 'github-hosted'
+      - name: Reservar espacio en el disco del runner
+        if: (inputs.scenario == 'datos-mongo' || inputs.scenario == 'roles-mongo' || inputs.scenario == 'wazuh') && runner.environment == 'github-hosted'
         timeout-minutes: 3
         run: |
           df -h /var/lib/docker
