@@ -17,6 +17,7 @@ on:
           - datos-redis
           - rabbitmq
           - cis
+          - cis-controles
           - resilience
 permissions:
   contents: read

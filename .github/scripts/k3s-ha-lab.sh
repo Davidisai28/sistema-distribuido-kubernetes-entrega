@@ -85,7 +85,7 @@ run() {
       disabled=traefik,servicelb,metrics-server
       scenario_args=(--port '127.0.0.1:18084:30084@server:0')
       ;;
-    cis)
+    cis|cis-controles)
       image=rancher/k3s:v1.29.15-k3s1
       scenario_args=(
         --volume "$PWD/security/k3s-audit-policy.yaml:/etc/rancher/k3s/audit-policy.yaml:ro@server:*"
@@ -122,6 +122,11 @@ run() {
   "$k3d" kubeconfig get "$cluster" > "$KUBECONFIG"
   kube wait --for=condition=Ready nodes --all --timeout=150s
   kube get nodes -o wide | tee "$evidence/nodes-before.txt"
+  if [[ "$scenario" == cis-controles ]]; then
+    source .github/scripts/cis-controls-lab.sh
+    cis_controls_lab
+    return
+  fi
   if [[ "$scenario" == corte-dns ]]; then
     source .github/scripts/dns-cutover-lab.sh
     dns_cutover_lab
