@@ -135,7 +135,9 @@ for i in 1 2 3; do grep -Ex 'kvm|qemu' "$evidence/identity-$i.txt"; done
 
 kube() {
   local i=$1; shift
-  guest "$i" sudo k3s kubectl --request-timeout=25s "$@"
+  local command
+  printf -v command '%q ' sudo k3s kubectl --request-timeout=25s "$@"
+  guest "$i" "$command"
 }
 for i in 1 2 3; do
   await 100 kube "$i" get --raw=/readyz > "$evidence/api-readiness-before-$i.txt"
