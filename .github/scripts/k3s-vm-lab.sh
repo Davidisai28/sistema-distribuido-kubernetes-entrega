@@ -41,7 +41,7 @@ download "$k3s_url/k3s" "$root/k3s"
 download "$k3s_url/sha256sum-amd64.txt" "$root/k3s-sha256"
 (cd "$root" && awk '$2=="k3s" || $2=="*k3s"' k3s-sha256 | sha256sum -c -)
 download "$etcd_url/etcd-v3.5.21-linux-amd64.tar.gz" "$root/etcd.tar.gz"
-printf '%s  %s\n' adddda4b06718e68671ffabff2f8cee488ba61ad82900e639d108f2148501c "$root/etcd.tar.gz" | sha256sum -c -
+printf '%s  %s\n' adddda4b06718e68671ffabff2f8cee48488ba61ad82900e639d108f2148501c "$root/etcd.tar.gz" | sha256sum -c -
 tar -xzf "$root/etcd.tar.gz" -C "$root" --strip-components=1 etcd-v3.5.21-linux-amd64/etcdctl
 
 sudo ip link add "$bridge" type bridge
@@ -91,6 +91,9 @@ ethernets:
     match:
       macaddress: '52:54:00:33:00:0$i'
     addresses: [$(guest_ip "$i")/24]
+    routes:
+    - to: default
+      via: $subnet.1
 YAML
   cloud-localds --network-config="$root/network-data" "$root/vm-$i-seed.img" "$root/user-data" "$root/meta-data"
   start "$i"
