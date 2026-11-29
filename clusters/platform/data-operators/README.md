@@ -109,6 +109,40 @@ helm --kube-context "$lab_context" upgrade --install redis-operator redis-operat
 | `catalog-redis-password`, `catalog-redis-sentinel-password` | `password` independiente para el usuario interno Redis y para Sentinel. |
 | `catalog-redis-acl` | `user.acl` generado desde [la plantilla ACL](redis-user.acl.template). Sustituir cada variable por el SHA-256 hexadecimal de la contraseña exacta, sin salto de línea. La de `default` corresponde a `catalog-redis-password`; la de `catalog` es una contraseña distinta para API/worker. |
 
+## Ensayos automáticos de un miembro
+
+El workflow manual `k3s-ha-lab.yml` dispone de los escenarios
+`datos-galera`, `datos-mongo` y `datos-redis`. Cada escenario instala los
+operadores de un solo motor en un runner GitHub alojado con tres nodos K3s.
+La prueba guarda eventos, estado del operador, resultados nativos y
+capturas JSON de Pods y PVC antes, durante y después de la pérdida.
+
+El ensayo reemplaza un Pod mientras su nodo está acordonado. Comprueba
+lectura y escritura con dos miembros, reincorporación del miembro y
+conservación de datos y vínculos PVC/PV. Galera comprueba el grupo
+`Primary` y el cambio de backend en ProxySQL. MongoDB confirma la elección
+y escrituras con mayoría. Redis consulta el quórum Sentinel, redescubre
+el primario y comprueba el retorno del miembro como réplica y su estado AOF.
+
+El runner usa `local-path` para el reemplazo en el mismo nodo. Los motores
+replican sus datos entre nodos. Los volúmenes siguen ligados al nodo
+original. La reanexión con CSI requiere un ensayo separado en el entorno
+que use `parcial3-replicated`.
+
+### Evidencia de P2.4
+
+| Motor | Resultado observado | Evidencia de entrega |
+| --- | --- | --- |
+| MariaDB Galera y ProxySQL | El grupo Galera permaneció `Primary` con dos miembros. ProxySQL pasó de `catalog-galera-2` a `catalog-galera-1` y conservó las lecturas con TLS verificado. Una escritura en Galera durante la pérdida apareció por ProxySQL y en el miembro recuperado. Se conservaron seis vínculos PVC/PV. | [Ejecución 46234472522](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46234472522) · [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46234472522/artifacts/15299705464) |
+| MongoDB | `catalog-mongo-1` asumió como primaria al perder `catalog-mongo-0`. Leyó el documento original, confirmó otra escritura con mayoría y conservó ambos documentos al recuperar tres miembros. Se conservaron seis vínculos PVC/PV. | [Ejecución 46233991812](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46233991812) · [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46233991812/artifacts/15299243297) |
+| Redis con Sentinel | Sentinel promovió `catalog-redis-2` tras perder `catalog-redis-0`. El usuario del catálogo leyó y escribió durante la pérdida. El antiguo primario volvió como réplica con ambos valores, AOF activo y tres vínculos PVC/PV conservados. | [Ejecución 46232749817](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46232749817) · [Artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46232749817/artifacts/15298272945) |
+| RabbitMQ Cluster Operator | Tres brokers, cola quorum, publicación confirmada y mensajes recuperados durante el ensayo de pérdida y recuperación de nodo. | [Ejecución 46229907484](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46229907484) |
+
+Los cuatro componentes de P2.4 se desplegaron y se probaron en K3s aislado.
+El catálogo del entorno objetivo conserva sus endpoints. La promoción de
+API y worker y la reanexión de volúmenes CSI ante pérdida de nodo quedan
+fuera de esta evidencia.
+
 ## Prueba, promoción y recuperación
 
 - **Galera y ProxySQL.** Restaurar el dump lógico en el esquema `catalog`
