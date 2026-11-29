@@ -76,6 +76,7 @@ run() {
       disabled=servicelb,metrics-server,local-storage
       scenario_args=(--subnet 172.29.240.0/24)
       ;;
+    datos-galera|datos-mongo|datos-redis) disabled=traefik,servicelb,metrics-server ;;
     rabbitmq) disabled=traefik,servicelb,metrics-server ;;
     resilience)
       disabled=traefik,servicelb,metrics-server
@@ -118,6 +119,11 @@ run() {
   "$k3d" kubeconfig get "$cluster" > "$KUBECONFIG"
   kube wait --for=condition=Ready nodes --all --timeout=150s
   kube get nodes -o wide | tee "$evidence/nodes-before.txt"
+  if [[ "$scenario" == datos-* ]]; then
+    source .github/scripts/data-operators-lab.sh
+    data_operators_lab "${scenario#datos-}"
+    return
+  fi
   if [[ "$scenario" == rabbitmq || "$scenario" == cis || "$scenario" == resilience || "$scenario" == metallb ]]; then
     source ".github/scripts/$scenario-lab.sh"
     "${scenario}_lab"
