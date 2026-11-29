@@ -105,6 +105,7 @@ resilience_lab() (
   baseline_start=$(now)
   sleep 20
   baseline_end=$(now)
+  printf 'baseline %s %s\n' "$baseline_start" "$baseline_end" > "$evidence/windows.tsv"
 
   pod=$(kube -n "$app_ns" get pods -l app=catalog-api -o json |
     jq -er --arg node "$target" '.items[] | select(.spec.nodeName == $node) | .metadata.name')
@@ -136,12 +137,18 @@ YAML
   snapshot after-pod
   sleep 15
   pod_after_end=$(now)
+  printf 'pod %s %s\npod_recovery %s %s\n' \
+    "$pod_start" "$pod_end" "$pod_end" "$pod_after_end" >> "$evidence/windows.tsv"
 
   docker inspect "$target" | jq -e --arg cluster "$cluster" '.[0].Config.Labels["k3d.cluster"] == $cluster'
   docker update --restart=no "$target" >/dev/null
   node_start=$(now)
   # Join only this disposable node PID namespace. Chaosd never sees the host PID namespace.
-  docker run --rm --network none --pid="container:$target" -v "$chaosd:/chaosd" ubuntu:24.04 sh -ec '
+  # The k3d node is unconfined. Match its AppArmor signal domain without
+  # granting the injector any capability other than the signal capability.
+  docker run --rm --network none --pid="container:$target" \
+    --security-opt apparmor=unconfined --security-opt no-new-privileges \
+    --cap-drop ALL --cap-add KILL -v "$chaosd:/chaosd" ubuntu:24.04 sh -ec '
     set -- $(for item in /proc/[0-9]*/comm; do
       case "$(cat "$item" 2>/dev/null || true)" in
         k3s|k3s-server)
@@ -180,6 +187,8 @@ YAML
   catalog after
   sleep 15
   node_after_end=$(now)
+  printf 'node %s %s\nnode_recovery %s %s\n' \
+    "$node_start" "$node_end" "$node_end" "$node_after_end" >> "$evidence/windows.tsv"
   kill -0 "$load_pid"
   "$jmeter/bin/shutdown.sh" 4459 >> "$evidence/jmeter-console.log" 2>&1
   wait "$load_pid"
