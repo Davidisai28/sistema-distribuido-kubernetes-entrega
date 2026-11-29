@@ -6,7 +6,8 @@ dns_cutover_lab() (
   local compose_ip=127.0.0.2 k3s_ip=127.0.0.3 port=18880 ns=parcial3-dns-lab
   local nginx_image=nginx:1.28-alpine serial=2026112900
   mkdir -p "$dns_dir"
-  cp web/site1/index.html "$dns_dir/index.html"
+  chmod 755 "$dns_dir"
+  install -m 644 web/site1/index.html "$dns_dir/index.html"
   cat > "$dns_dir/compose.yaml" <<YAML
 services:
   catalog:
@@ -70,6 +71,7 @@ cutover.test:1053 {
     }
 }
 CONFIG
+  chmod 644 "$dns_dir/Corefile"
   write_dns() {
     local weight=$1
     serial=$((serial + 1))
@@ -84,6 +86,7 @@ CONFIG
       if (( weight < 100 )); then printf '%s %s\n' "$compose_ip" "$((100-weight))"; fi
       if (( weight > 0 )); then printf '%s %s\n' "$k3s_ip" "$weight"; fi
     } > "$dns_dir/weights.tmp"
+    chmod 644 "$dns_dir/db.tmp" "$dns_dir/weights.tmp"
     mv "$dns_dir/db.tmp" "$dns_dir/db.cutover.test"
     mv "$dns_dir/weights.tmp" "$dns_dir/weights"
   }

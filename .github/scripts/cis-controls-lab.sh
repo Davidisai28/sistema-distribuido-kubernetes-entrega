@@ -10,7 +10,13 @@ cis_controls_lab() (
 
   flag_path() {
     local line=$1 flag=$2
-    sed -nE "s|.* --$flag=([^[:space:]]+).*|\1|p" <<< "$line"
+    local pattern=" --$flag=([^[:space:]\"]+)"
+    if [[ "$line" =~ $pattern ]]; then
+      printf '%s\n' "${BASH_REMATCH[1]}"
+    else
+      printf 'Argumento ausente: %s\n' "$flag" >&2
+      return 1
+    fi
   }
 
   for ordinal in 0 1 2; do
@@ -32,8 +38,8 @@ cis_controls_lab() (
       [[ "$path" == /var/lib/rancher/k3s/server/tls/* ]]
       docker exec "$node" test -s "$path"
       mode=$(docker exec "$node" stat -c '%a:%u' "$path")
-      [[ "$mode" == 600:0 || "$mode" == 400:0 ]]
       printf '%s %s permisos=%s\n' "$node" "$flag" "$mode"
+      [[ "$mode" == 600:0 || "$mode" == 400:0 ]]
     done
     path=$(flag_path "$controller_flags" root-ca-file)
     [[ "$path" == /var/lib/rancher/k3s/server/tls/* ]]
