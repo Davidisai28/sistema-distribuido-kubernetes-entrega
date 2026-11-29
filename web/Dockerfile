@@ -5,7 +5,7 @@ RUN npm ci --no-audit --no-fund
 COPY telemetry.js ./
 RUN npm run build
 
-FROM nginx/nginx-unprivileged:1.30-alpine-otel
+FROM nginx/nginx-unprivileged:1.31-alpine-otel
 USER 0:0
 RUN apk upgrade --no-cache
 ARG SITE=site1
