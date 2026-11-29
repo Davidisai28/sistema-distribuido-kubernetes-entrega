@@ -51,10 +51,12 @@ resilience_lab() (
   docker build --target api -t parcial3-resilience-api:lab application > "$evidence/build-api.log" 2>&1
   docker save parcial3-resilience-api:lab -o "$root/resilience-api.tar"
   for node in "$stable" "$target" "k3d-$cluster-server-2"; do
-    docker exec -i "$node" k3s ctr --namespace k8s.io images import - < "$root/resilience-api.tar"
-    docker exec "$node" k3s crictl inspecti docker.io/library/parcial3-resilience-api:lab |
-      jq -e --arg node "$node" '{node: $node, image: .status.id} | select(.image != null)'
-  done | tee "$evidence/imported-images.jsonl"
+    docker exec -i "$node" ctr --address /run/k3s/containerd/containerd.sock --namespace k8s.io \
+      images import - < "$root/resilience-api.tar"
+    docker exec "$node" ctr --address /run/k3s/containerd/containerd.sock --namespace k8s.io \
+      images list --quiet | grep -Fx 'docker.io/library/parcial3-resilience-api:lab'
+    printf 'Imagen verificada en %s\n' "$node"
+  done | tee "$evidence/imported-images.txt"
   kube create namespace "$app_ns"
   kube -n "$app_ns" create secret generic catalog-lab \
     --from-literal=DB_PASSWORD="$(openssl rand -hex 24)" \
