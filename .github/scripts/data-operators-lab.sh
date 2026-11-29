@@ -55,7 +55,8 @@ data_operators_lab() (
     ' sh "$root_pass" "$@"
   }
   proxy_read() {
-    sql "$reader_pass" -h catalog-proxysql -u catalog_reader catalog -e "$1"
+    sql "$reader_pass" --ssl-ca=/tmp/proxysql-ca.pem --ssl-verify-server-cert \
+      -h catalog-proxysql -u catalog_reader catalog -e "$1"
   }
   mongo() {
     local user=$1 password=$2 script=$3
@@ -112,7 +113,21 @@ data_operators_lab() (
         --from-literal=reader-password="$reader_pass" --from-literal=monitor-password="$monitor_pass"
       PROXYSQL_ADMIN_PASSWORD="$proxy_pass" PROXYSQL_MONITOR_PASSWORD="$monitor_pass" \
         GALERA_READER_PASSWORD="$reader_pass" envsubst < "$dir/proxysql.cnf.template" > "$root/proxysql.cnf"
-      lab create secret generic catalog-proxysql-config --from-file="proxysql.cnf=$root/proxysql.cnf"
+      openssl req -new -x509 -newkey rsa:2048 -nodes -days 2 -sha256 \
+        -subj '/CN=Parcial 3 ProxySQL Lab CA' -keyout "$root/proxysql-ca.key" \
+        -out "$root/proxysql-ca.pem" 2> "$root/proxysql-pki.log"
+      openssl req -new -newkey rsa:2048 -nodes -subj '/CN=catalog-proxysql' \
+        -keyout "$root/proxysql-key.pem" -out "$root/proxysql.csr" 2>> "$root/proxysql-pki.log"
+      printf '%s\n' 'subjectAltName=DNS:catalog-proxysql,DNS:catalog-proxysql.parcial3-data-lab.svc' \
+        'extendedKeyUsage=serverAuth' > "$root/proxysql-cert.ext"
+      openssl x509 -req -in "$root/proxysql.csr" -CA "$root/proxysql-ca.pem" \
+        -CAkey "$root/proxysql-ca.key" -CAcreateserial -days 2 -sha256 \
+        -extfile "$root/proxysql-cert.ext" -out "$root/proxysql-cert.pem" 2>> "$root/proxysql-pki.log"
+      openssl verify -CAfile "$root/proxysql-ca.pem" -verify_hostname catalog-proxysql \
+        "$root/proxysql-cert.pem" > "$evidence/proxysql-tls.txt"
+      lab create secret generic catalog-proxysql-config --from-file="proxysql.cnf=$root/proxysql.cnf" \
+        --from-file="$root/proxysql-ca.pem" --from-file="$root/proxysql-cert.pem" \
+        --from-file="$root/proxysql-key.pem"
       ;;
     mongo)
       chart_ns=mongodb-operator
@@ -164,7 +179,26 @@ data_operators_lab() (
   retry "$ready_timeout" data_ready
   case "$engine" in
     galera)
-      lab apply -f "$dir/proxysql.yaml"
+      lab exec -i data-client -- sh -ec 'cat > /tmp/proxysql-ca.pem' < "$root/proxysql-ca.pem"
+      python3 - "$dir/proxysql.yaml" <<'PYTHON' | lab apply -f -
+import sys
+import yaml
+
+with open(sys.argv[1]) as stream:
+    documents = list(yaml.safe_load_all(stream))
+deployment = next(doc for doc in documents if doc["kind"] == "Deployment")
+deployment["spec"]["template"]["spec"]["initContainers"] = [{
+    "name": "install-proxysql-tls",
+    "image": "busybox:1.37.0",
+    "command": ["sh", "-ec", "umask 077; cp /etc/proxy/proxysql-*.pem /var/lib/proxysql/; "
+                "chmod 600 /var/lib/proxysql/proxysql-key.pem"],
+    "volumeMounts": [
+        {"name": "config", "mountPath": "/etc/proxy", "readOnly": True},
+        {"name": "runtime", "mountPath": "/var/lib/proxysql"},
+    ],
+}]
+yaml.safe_dump_all(documents, sys.stdout)
+PYTHON
       lab --request-timeout=135s rollout status deploy/catalog-proxysql --timeout=125s
       galera_sync() {
         local output
