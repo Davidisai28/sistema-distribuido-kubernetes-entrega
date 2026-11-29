@@ -28,7 +28,10 @@ resilience_lab() (
   curl -fsSL --retry 2 --max-time 90 "https://mirrors.chaos-mesh.org/$archive" -o "$root/$archive"
   printf '%s  %s\n' 54141e37114615e92693415fb08d3c6aa2a61118af0059e9a009be5fe1da44fb "$root/$archive" | sha256sum -c -
   tar -xzf "$root/$archive" -C "$root"
-  docker pull ubuntu:24.04
+  docker build -t parcial3-resilience-chaosd:lab -f - "$chaosd" <<'DOCKERFILE'
+FROM ubuntu:24.04
+COPY . /chaosd/
+DOCKERFILE
 
   helm --kubeconfig "$KUBECONFIG" --kube-context "k3d-$cluster" upgrade --install chaos-mesh chaos-mesh \
     --repo https://charts.chaos-mesh.org --version 2.8.9 -n chaos-mesh --create-namespace \
@@ -148,7 +151,7 @@ YAML
   # granting the injector any capability other than the signal capability.
   docker run --rm --network none --pid="container:$target" \
     --security-opt apparmor=unconfined --security-opt no-new-privileges \
-    --cap-drop ALL --cap-add KILL -v "$chaosd:/chaosd" ubuntu:24.04 sh -ec '
+    --cap-drop ALL --cap-add KILL parcial3-resilience-chaosd:lab sh -ec '
     set -- $(for item in /proc/[0-9]*/comm; do
       case "$(cat "$item" 2>/dev/null || true)" in
         k3s|k3s-server)
