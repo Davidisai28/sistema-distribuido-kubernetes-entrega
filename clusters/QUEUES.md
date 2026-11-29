@@ -66,8 +66,9 @@ externos. Ejecuta `bash clusters/validate.sh` para validar los manifiestos.
 Las configuraciones en `monitoring/` se incorporan a Prometheus como un
 `scrape_config` y un archivo de reglas. El scrape usa el endpoint detallado de
 cada nodo RabbitMQ, y las reglas alertan por profundidad, tiempo estimado de
-drenaje y mensajes en DLQ. Queda pendiente verificar scrape, reglas y entrega de
-alertas al desplegar observabilidad.
+drenaje y mensajes en DLQ. En dev se comprobó el scrape del broker y
+Alertmanager recibió la alerta de DLQ. Las reglas de profundidad y lag se
+verificaron con series controladas. [Prueba de integración](../observability/README.md#verificación-ligera-con-rabbitmq-real)
 
 En un entorno aislado, comprueba un POST con MongoDB temporalmente inaccesible,
 el guardado de una única reseña tras reenviar la misma clave, el redrive de
@@ -94,7 +95,8 @@ listos y sin ACK pendiente, el contador acumulado de ACK de
 Un contador acumulado en una sola muestra no proporciona una tasa.
 `promtool test rules alerts.test.yaml` desde `observability/` comprueba
 agregación, backlog, caudal suficiente, ACK ausente, DLQ y recuperación
-con series controladas. La entrega real vía Alertmanager sigue pendiente.
+con series controladas. En el ensayo con el broker real, Alertmanager
+recibió `RabbitMQDeadLetterQueueNotEmpty`.
 
 El catálogo tiene siembra SQL durante inicialización. La API no tiene
 un flujo transaccional de edición de productos. `POST /api/cache/clear`

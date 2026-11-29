@@ -5,7 +5,9 @@ evaluó un servidor K3s v1.29.15 en k3d con el perfil `k3s-cis-1.9`.
 El [artefacto](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46223339458/artifacts/15294438682)
 contiene 42 PASS, 25 FAIL, 49 WARN y 14 INFO. Los resultados originales
 se conservan. Los argumentos efectivos aportan evidencia independiente
-de tres servidores del mismo laboratorio.
+de tres servidores del mismo laboratorio. El benchmark se interpreta
+según la versión y el perfil evaluados. Las comprobaciones complementarias
+de TLS y permisos se registraron por separado. [Controles y entorno](README.md#p74--excepciones-de-uid-y-raíz)
 
 ## 25 FAIL
 

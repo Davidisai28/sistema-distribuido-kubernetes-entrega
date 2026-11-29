@@ -4,6 +4,9 @@ Este overlay crea candidatos nuevos en `parcial3-data-lab`. Los overlays
 `clusters/dev` y `clusters/prod` conservan sus bases de datos y endpoints
 actuales. RabbitMQ se ensaya con el CR existente de prod. La promoción de
 clientes se hace por motor y después de restaurar y probar los candidatos.
+Los procedimientos de esta guía corresponden a un clúster de laboratorio
+separado. Allí también se verificaron permisos mínimos de MariaDB, MongoDB
+y Redis con credenciales cifradas mediante SOPS y age. [Resultados por rol](../../../docs/EVIDENCIA-RECONCILIACION.md#credenciales-de-datos-y-permisos-mínimos)
 
 | Componente | Versión de referencia y recursos |
 | --- | --- |

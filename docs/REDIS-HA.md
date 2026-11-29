@@ -16,6 +16,11 @@ Las tres API consultan a Sentinel para identificar el servidor principal. Ademá
 
 ## 3. Direcciones de la red Redis HA
 
+Las direcciones de esta sección corresponden a la red Docker de Compose.
+El laboratorio de Kubernetes utiliza su propio perfil de Redis y Sentinel,
+en el que se verificó la promoción de una réplica y el acceso al nuevo
+primario. [Ensayo en Kubernetes](../clusters/platform/data-operators/README.md#evidencia-de-p24) · [Verificación de ACL](EVIDENCIA-RECONCILIACION.md#credenciales-de-datos-y-permisos-mínimos)
+
 | Servicio | Dirección IP |
 |---|---|
 | redis | 172.29.95.10 |

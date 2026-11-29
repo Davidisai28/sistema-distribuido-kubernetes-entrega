@@ -1,26 +1,27 @@
 # Fases 0 a 2 · Prerrequisitos, IaC y ensayo multinodo
 
-Auditoría de las fases 0 a 2 del [plan del profesor](https://github.com/tuxtter/distributedsystems/blob/main/PLATFORM-MIGRATION-PLAN.md).
-La revisión del clúster existente usó consultas de solo lectura en
-`k3d-parcial3-dev`. El overlay `prod` se comprobó estáticamente.
+Diseño y validación de las fases 0 a 2 del [plan del profesor](https://github.com/tuxtter/distributedsystems/blob/main/PLATFORM-MIGRATION-PLAN.md).
+Se utilizaron consultas de solo lectura en `k3d-parcial3-dev`, validaciones
+de manifiestos para `prod` y laboratorios aislados para ensayar topologías
+multinodo y pérdida de miembros.
 
-| Requisito | Estado y evidencia |
+| Componente | Implementación y evidencia |
 | --- | --- |
-| Fase 0 · Imágenes | **Completo validado.** Builds multi-stage con runtime Alpine, web con UID 101 y API/worker con Node 22 y UID 1000. En imágenes CI previas se observaron 29,6 MB web y 236,4 MB API y worker. |
-| Fase 0 · Sondas y configuración | **Completo validado.** La API obtiene hosts y credenciales de entorno. `localhost` en el parser es una base de URL interna. `/healthz` comprueba el proceso y `/readyz` sus dependencias requeridas. |
-| Fase 0 · GHCR | **Completo para la decisión de fase 0.** Preview con SHA completo, plantilla inactiva con alias SemVer estable y comprobación del digest común. Publicación real pendiente de fase 4. |
-| Fase 1 · Módulos Terraform | **Completo validado estáticamente.** `network` define red y subredes en tres zonas, `k3s-nodes` tres servidores privados y `storage` discos raíz gp3 cifrados. Formato recursivo y `validate` con el proveedor AWS en caché, sin desplegar AWS. |
-| Fase 1 · Tres servidores y etcd | **Parcial.** El [perfil local](../infra/terraform/local/main.tf) pasó validate y plan dev/prod con Terraform 1.11.4 y OpenTofu 1.11.1. Genera configuraciones k3d con tres servidores y cero agentes, sin recursos ni proveedores. El aprovisionamiento y la prueba de quorum siguen pendientes. [k3d](https://k3d.io/stable/usage/multiserver/) |
-| Fase 1 · Estado y entornos | **Parcial.** Los planes `dev` y `prod` pasaron y la guarda rechazó un tfvars de otro workspace. El ejemplo `pg` requiere PostgreSQL fuera del clúster y pruebas de bloqueo y recuperación. [Backend PostgreSQL](https://opentofu.org/docs/language/settings/backends/pg/) |
-| Fase 1 · Bootstrap FluxCD | **Exento condicionado.** Se omitió fase 5 según la aclaración del profesor. La exención del bootstrap depende de que esa aclaración cubra también el punto de fase 1. Los archivos Flux quedan como referencia. |
-| Fase 1 · Controles de IaC en CI | **Implementado sin validar en CI.** El workflow declara fmt, validate, TFLint, Checkov y los planes locales. Esta revisión ejecutó Terraform 1.11.4 para fmt recursivo y validate/plan local. TFLint, Checkov y la ejecución remota quedan pendientes. |
-| Fase 2 · Cargas, ConfigMaps y Services | **Implementado y validado estáticamente.** Render de base (40 objetos), dev (41) y prod (50). Se comprobaron selectores, Services de los StatefulSets y backends de Ingress. En dev, web, API y worker tenían 1/1 réplica disponible. |
-| Fase 2 · Ingress y VIP | **Verificado en laboratorio L2.** Traefik recibió tráfico externo a Kubernetes por una VIP anunciada por MetalLB. La prueba usó el puente Docker de un runner y un backend HTTP de prueba. La validación en la red física queda pendiente si se exige para el entorno objetivo. |
-| Fase 2 · Requests, límites y sondas | **Implementado, estabilidad pendiente.** Se verificaron requests, límites, liveness y readiness en los seis Deployments/StatefulSets declarados. La sonda de MongoDB de 20 s está aplicada en dev y registró un timeout aislado en la ventana observada. |
-| Fase 2 · HPA, PDB y distribución | **Implementado y validado estáticamente.** Prod renderiza 2 HPA de CPU (2–4 réplicas al 70 %), 7 PDB y restricciones por hostname. La API de métricas estaba disponible en dev. El escalado, eviction y drain en prod siguen pendientes. |
-| Fase 2 · Operadores y HA de datos | **Parcial.** RabbitMQ Cluster Operator reconcilia un broker Ready en dev. Véase la tabla de motores para las piezas pendientes. |
-| Fase 2 · NetworkPolicies | **Implementado y validado estáticamente.** Cada render contiene 13 políticas, con denegación por defecto y permisos explícitos. La matriz de conectividad multinodo queda pendiente de prueba. |
-| Fase 2 · Persistencia | **Parcial.** Dev muestra cuatro PVC `Bound` con `local-path`, clase ligada al nodo con política de borrado `Delete`. Prod exige explícitamente `parcial3-replicated` en los cuatro motores. Queda pendiente preparar la clase y demostrar reanexión y recuperación. |
+| Imágenes | Dockerfiles multietapa con runtime Alpine. Web se ejecuta con UID 101 y API/worker con Node.js 22 y UID 1000. En imágenes previas de CI se observaron 29,6 MB para web y 236,4 MB para API y worker. |
+| Sondas y configuración | La API obtiene hosts y credenciales del entorno. El `localhost` del parser sirve como base de URL interna. `/healthz` comprueba el proceso y `/readyz` sus dependencias requeridas. |
+| GHCR | El workflow de publicación define etiquetas `sha-<commit-completo>`. La plantilla de publicación con versión contempla además un alias SemVer estable. La ejecución de verificación consultó imágenes ya publicadas por digest y comprobó las firmas OIDC y las atestaciones SBOM de web, API y worker. [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46243763834) |
+| Módulos Terraform | `network` define red y subredes en tres zonas, `k3s-nodes` define tres servidores privados y `storage` define discos raíz gp3 cifrados. Se verificaron el formato recursivo y `validate` con el proveedor AWS en caché. El aprovisionamiento de AWS queda como configuración declarada. |
+| Tres servidores y etcd | El [perfil local](../infra/terraform/local/main.tf) pasó `validate` y `plan` para dev y prod con Terraform 1.11.4 y OpenTofu 1.11.1. Genera perfiles k3d con tres servidores y cero agentes, sin recursos ni proveedores. El ensayo k3d verificó quórum y escritura durante la pérdida de un servidor. [Ensayos de etcd y tres VM](QUORUM-K3S.md) |
+| Estado y entornos | Los planes `dev` y `prod` pasaron y la precondición rechazó la combinación de un workspace con los valores de otro perfil. En PostgreSQL temporal se verificó la persistencia de estados independientes y la contención del bloqueo. [Ensayo de estado remoto](../infra/terraform/README.md#estado-remoto-y-bloqueo-con-postgresql) |
+| Bootstrap de FluxCD | El proveedor de Terraform creó el recurso de bootstrap en k3d. Flux alcanzó `Ready` y reconcilió la revisión exacta del Git HTTPS temporal. [Evidencia del bootstrap](EVIDENCIA-RECONCILIACION.md#bootstrap-de-flux-mediante-terraform) |
+| Controles de IaC en CI | GitHub Actions ejecutó `fmt`, `validate`, TFLint, Checkov y los planes locales. [Ejecución](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46282706012) |
+| Cargas, ConfigMaps y Services | El corte de validación registró 40 objetos en base, 41 en dev y 50 en prod. Se comprobaron selectores, Services de los StatefulSets y backends de Ingress. En dev, web, API y worker tenían una réplica disponible cada uno. |
+| Ingress y VIP | Un cliente en el runner recibió tráfico por Traefik mediante una VIP anunciada por MetalLB en modo L2 sobre el puente Docker. La entrada HTTPS de la VM se verificó por separado desde Windows. [Prueba de acceso desde Windows](evidencias/P8.5-RETIRO-BALANCEADORES.md) |
+| Recursos y sondas | Se verificaron solicitudes, límites, liveness y readiness en seis Deployments y StatefulSets. La sonda de MongoDB de 20 s está aplicada en dev y registró un timeout aislado durante la observación. |
+| HPA, PDB y distribución | Prod declara dos HPA de CPU, de dos a cuatro réplicas con objetivo del 70 %, siete PDB y restricciones por hostname. Se observó la API de métricas en dev. Un laboratorio independiente verificó escalado y protección frente a la evicción. [Ejecución HPA/PDB](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46217947401) |
+| Operadores y alta disponibilidad | RabbitMQ Cluster Operator reconcilió un broker `Ready` en dev. Se probaron perfiles multinodo de Galera, MongoDB, Redis y RabbitMQ en laboratorios separados. [Resultados por motor](../clusters/platform/data-operators/README.md#evidencia-de-p24) |
+| NetworkPolicies | El corte de validación renderizó 13 políticas por overlay, con denegación por defecto y permisos explícitos. En dev se verificaron flujos autorizados y rechazos desde una identidad ajena. [Pruebas de red](FASE-8-SEGURIDAD-RECUPERACION.md#rbac-y-networkpolicies) |
+| Persistencia | En dev se observaron cuatro PVC `Bound` con `local-path`, ligados al nodo y con política de borrado `Delete`. Prod solicita `parcial3-replicated` para los cuatro motores. [Diseño y prueba de reanexión](ALMACENAMIENTO-PROD.md#reanexión-rwo-tras-perder-un-nodo) |
 
 En prod, Galera y MongoDB exigen tres dominios hostname para sus tres
 miembros y Redis exige dos para sus dos réplicas. RabbitMQ conserva

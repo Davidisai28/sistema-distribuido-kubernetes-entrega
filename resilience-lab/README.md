@@ -1,41 +1,49 @@
-# Resilience Lab
+# Laboratorio de resiliencia de Docker Compose
 
-Containerised performance and resilience tests for the main `distributed-three-tier` stack,
-with a dashboard to launch each test, enter its parameters and read the results.
+El laboratorio de Docker Compose reúne pruebas de rendimiento y
+resiliencia para `distributed-three-tier`. El panel permite iniciar cada
+prueba, indicar sus parámetros y consultar los resultados. El ensayo
+posterior en Kubernetes utilizó Chaos Mesh, Chaosd y JMeter en un runner.
+[Procedimiento en Kubernetes](../docs/FASE-8-RUNBOOKS.md#ejecución-automatizada-de-p82) · [Resultados](../docs/EVIDENCIA-RECONCILIACION.md#resiliencia-en-el-runner-de-entrega)
 
-## Run
+## Ejecución
 
 ```sh
-docker compose up -d --build            # in the repository root (main stack)
+docker compose up -d --build            # Desde la raíz del repositorio
 cd resilience-lab && docker compose up -d --build
 open http://localhost:8090
 ```
 
-The lab joins the main stack's `distributed-three-tier_edge` network and targets
-`http://presentation-entry` (override with `DEFAULT_TARGET`, `TARGET_PROJECT`, `DASHBOARD_PORT` env vars).
+El laboratorio se conecta a la red `distributed-three-tier_edge` y utiliza
+`http://presentation-entry` como destino. Los valores se pueden ajustar
+mediante `DEFAULT_TARGET`, `TARGET_PROJECT` y `DASHBOARD_PORT`.
 
-| Tool | Container | Purpose |
+| Herramienta | Contenedor | Función |
 |------|-----------|---------|
-| ApacheBench | `lab-ab` | Fixed request count against one URL: quick baseline |
-| Siege | `lab-siege` | Time-boxed multi-URL load with simulated users |
-| JMeter | `lab-jmeter` | Ramp-up thread-group scenario, percentiles and HTML report |
-| Chaos Monkey | `lab-chaosmonkey` | Stops/kills/pauses random containers while probing availability |
+| ApacheBench | `lab-ab` | Línea base rápida con un número fijo de solicitudes a una URL |
+| Siege | `lab-siege` | Carga de duración definida sobre varias URL con usuarios simulados |
+| JMeter | `lab-jmeter` | Aumento progresivo de hilos, percentiles e informe HTML |
+| Chaos Monkey | `lab-chaosmonkey` | Detención, terminación o pausa de contenedores mientras se comprueba la disponibilidad |
 
-Each tool container ships a runbook script (`<tool>/run.sh`, `chaosmonkey/chaosmonkey.py`); the dashboard
-runs it with `docker exec`, stores console output and artefacts in the `results` volume and parses them.
-Each tool's runbook steps are also shown in the dashboard.
+Cada contenedor incluye un script de operación (`<tool>/run.sh` o
+`chaosmonkey/chaosmonkey.py`). El panel lo ejecuta mediante `docker exec`,
+guarda la salida y los artefactos en el volumen `results` y presenta los
+resultados y pasos de cada herramienta.
 
-## Suggested runbook
+## Secuencia de pruebas
 
-1. **Baseline**: ab / JMeter *Smoke* then *Load*; note requests/s and p95.
-2. **Capacity**: *Stress* presets until errors or latency climb.
-3. **Resilience**: Chaos Monkey *Dry run*, then groups `web`, `app`, `presentation-lb` (VRRP failover), `galera`.
-4. **Combined**: start Siege or JMeter *Load*, then Chaos Monkey in parallel; availability and error % show user impact.
+1. **Línea base.** Ejecutar ab o JMeter *Smoke* y luego *Load*. Registrar solicitudes por segundo y p95.
+2. **Capacidad.** Ejecutar los perfiles *Stress* hasta observar errores o un aumento de latencia.
+3. **Resiliencia.** Ejecutar Chaos Monkey en modo *Dry run* y luego con los grupos `web`, `app`, `presentation-lb` (conmutación VRRP) y `galera`.
+4. **Prueba combinada.** Ejecutar Siege o JMeter *Load* y activar Chaos Monkey en paralelo. Medir disponibilidad y tasa de errores.
 
-## Notes
+## Alcance y operación
 
-- Chaos Monkey only touches containers of the compose project `TARGET_PROJECT`; it never touches
-  `presentation-entry`, `nagios` or `catalog-init`, restores victims at the end (or on Stop), and restarts the
-  Keepalived sidecar after a load balancer comes back (it shares the balancer's network namespace).
-- The dashboard and Chaos Monkey mount `/var/run/docker.sock`: run the lab only on a trusted local machine.
-- Results: `docker compose down -v` removes the `results` volume.
+- Chaos Monkey actúa sobre los contenedores del proyecto Compose indicado
+  en `TARGET_PROJECT`. Se excluyen `presentation-entry`, `nagios` y
+  `catalog-init`. Al finalizar o pulsar *Stop*, se recuperan los
+  contenedores afectados. Cuando vuelve un balanceador, se reinicia su
+  contenedor auxiliar Keepalived, que comparte el namespace de red.
+- El panel y Chaos Monkey montan `/var/run/docker.sock`. La ejecución se
+  limita a una máquina local de confianza.
+- `docker compose down -v` elimina el volumen `results`.

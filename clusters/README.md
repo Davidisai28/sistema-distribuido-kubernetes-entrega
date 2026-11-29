@@ -1,7 +1,6 @@
-# Fase 2 · Kubernetes local
+# Fase 2 · Despliegue de Kubernetes
 
-El despliegue usa Docker y k3d, sin infraestructura de pago. La configuración de AWS
-queda como referencia en `infra/terraform`.
+El entorno de desarrollo se desplegó mediante Docker y k3d. Los manifiestos Kustomize definen una base común y dos overlays de aplicación. La configuración modular para AWS se describe en la [guía de Terraform](../infra/terraform/README.md).
 
 Los overlays incluyen RabbitMQ y el worker. Instala primero el Cluster Operator y
 espera su CRD antes de ejecutar el dry run o aplicar el overlay. Consulta los
@@ -12,15 +11,21 @@ requisitos y pruebas de [fase 3](QUEUES.md).
 | `parcial3-dev` | 1 / 1 | 1 | Replica set de 1 miembro | 1 primario |
 | `parcial3-prod` | 2 / 2 | 3 miembros | Replica set de 3 miembros | 1 primario y 1 réplica |
 
-El perfil `dev` está dimensionado para un servidor k3d. Ese servidor concentra
-el plano de control, las cargas y los discos, por lo que la pérdida del nodo
-interrumpe toda la prueba. `prod` es un perfil de integración para varios nodos.
-La distribución por hostname es preferente y los PVC usan la StorageClass por
-defecto. Con `local-path` los datos quedan ligados a sus nodos. La disponibilidad
-real de tres servidores K3s requiere verificar el plano de control, la distribución
-de cargas y la recuperación del almacenamiento ante la pérdida de un nodo.
+El overlay `dev` está dimensionado para un servidor k3d, que concentra el
+plano de control, las cargas y los discos. La clase `local-path` liga el
+almacenamiento al nodo. El overlay `prod` define un perfil de integración
+para varios nodos. Galera, MongoDB, Redis y RabbitMQ requieren una ubicación
+distribuida por hostname y solicitan `parcial3-replicated`. Web, API y
+worker aplican distribución preferente. Para evaluar el comportamiento
+ante la pérdida de un nodo se verifican por separado el quórum del plano
+de control, la colocación de las cargas y la recuperación del almacenamiento.
+[Diseño de almacenamiento](../docs/ALMACENAMIENTO-PROD.md) · [Ensayos multinodo](../docs/FASES-1-2-MULTINODO.md)
 
-Traefik envía el tráfico web a Nginx, que reenvía `/api` a la API.
+Traefik envía el tráfico del catálogo a Nginx, que reenvía `/api` a la API.
+En la VM, la entrada persistente administrada por systemd permite acceder
+desde Windows a través de la red del laboratorio. Las instrucciones
+posteriores preparan un clúster aparte con acceso local por loopback.
+[Evidencia de acceso desde Windows](../docs/evidencias/P8.5-RETIRO-BALANCEADORES.md)
 Consulta la [guía de observabilidad](../observability/README.md) para habilitar
 el backend de telemetría. Los hosts de prueba son `catalog.dev.parcial3.test`
 y `catalog.parcial3.test`. La [guía de seguridad](../security/README.md)
@@ -109,7 +114,7 @@ curl --resolve catalog.dev.parcial3.test:18083:127.0.0.1 --cacert "$catalog_ca" 
   --user catalog --retry 10 --retry-delay 1 -fsS https://catalog.dev.parcial3.test:18083/api/products/cheapest
 ```
 
-## Verificación de integración pendiente
+## Integración y comprobaciones por perfil
 
 El overlay `prod` usa los StatefulSets existentes de Galera, MongoDB y
 Redis, y el Cluster Operator de RabbitMQ. El [perfil de operadores de
@@ -123,7 +128,7 @@ La primera creación de Galera requiere que el indicador de bootstrap
 esté en el manifiesto **antes** de arrancar los pods. El overlay base
 mantiene el indicador desactivado para despliegues sucesivos.
 
-- En `dev`, comprobar que los tres PVC quedan vinculados y que conservan los datos
+- En `dev`, comprobar que los PVC de MariaDB, MongoDB, Redis y RabbitMQ quedan vinculados y que conservan los datos
   tras recrear los pods del clúster de prueba. Comprobar escritura y lectura de
   reseñas, catálogo SQL y la respuesta de la API cuando Redis deja de estar disponible.
 - En un clúster multinodo separado, comprobar tres miembros `Synced` en Galera,

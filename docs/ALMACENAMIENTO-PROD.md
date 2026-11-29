@@ -153,3 +153,9 @@ de escritura, porque el candidato versionado declara la cuenta lectora.
 Referencias: [pérdida de nodo en Longhorn 1.12](https://longhorn.io/docs/1.12.0/high-availability/node-failure/),
 [apagado de nodo en Kubernetes](https://kubernetes.io/docs/concepts/cluster-administration/node-shutdown/#non-graceful-node-shutdown)
 y [carga de configuración de ProxySQL](https://proxysql.com/documentation/configuring-proxysql).
+
+Los laboratorios de operadores también comprobaron persistencia y
+recuperación de procesos con PVC `local-path`. Esa evidencia corresponde
+a volúmenes ligados al nodo. Para evaluar reanexión entre nodos se necesita
+el perfil de almacenamiento replicado y el procedimiento RWO de esta guía.
+[Resultados de los motores de datos](../clusters/platform/data-operators/README.md#evidencia-de-p24)

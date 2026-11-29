@@ -133,10 +133,23 @@ PHASE8_ETCD_BIN=/ruta/etcd PHASE8_ETCDCTL_BIN=/ruta/etcdctl \
   La prueba real en loopback conservó los mismos tres miembros
   `3 → 2 → 3`, reeligió líder y confirmó una escritura en 1,7 s
   tras detener el primero. El miembro recuperado leyó el marcador
-  escrito durante el fallo. Es evidencia de etcd; queda pendiente la
-  comprobación por el API server y el load balancer de k3d.
+  escrito durante el fallo. Este ensayo comprobó etcd directamente en
+  loopback. El laboratorio posterior utilizó un clúster k3d y verificó el
+  plano de control al perder un servidor. [Ejecución de quórum](https://github.com/Davidisai28/sistema-distribuido-kubernetes/actions/runs/46221302827).
 - El bundle privado de `2caf483` quedó en
   `$HOME/.local/state/parcial3-backups/2caf483.bundle` con modo
   `0600`. Pasaron SHA-256, `git bundle verify` y la recuperación del
   commit exacto desde un Git temporal. Contiene el historial original
   y se custodia como material privado.
+
+## Ensayo con tres máquinas virtuales emuladas
+
+El laboratorio de GitHub Actions aprovisionó tres máquinas QEMU y registró
+sus identidades. Una corrida documentó tres miembros votantes y la
+interrupción del líder. La escritura de prueba se detuvo por un error en
+el escape del JSON enviado por SSH. Tras corregir el escape, la nueva
+corrida registró indisponibilidad de la API y terminó antes de completar
+la verificación del quórum. Los registros permiten distinguir el resultado
+en k3d del comportamiento observado en VM emuladas.
+
+[Artefacto de los miembros y la interrupción](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46287268027/artifacts/15321102108) · [Corrida con el escape corregido](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/actions/runs/46291314919)
