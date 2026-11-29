@@ -6,8 +6,12 @@ resilience_lab() (
   local stable="k3d-$cluster-server-0" target="k3d-$cluster-server-1"
   local jmeter="$root/apache-jmeter-5.6.3" chaosd="$root/chaosd-v1.6.0-linux-amd64"
   local baseline_start baseline_end pod_start pod_end pod_after_end node_start node_end node_after_end
-  local pod broker survivor broker_gone status=0
+  local pod broker survivor broker_gone node status=0
   trap '
+    if (( $? != 0 )); then
+      kube -n "$app_ns" get pods,pvc -o wide > "$evidence/failure-pods.txt" 2>&1 || true
+      kube -n "$app_ns" get events -o json > "$evidence/failure-events.json" 2>&1 || true
+    fi
     for pid in "$forward_pid" "$load_pid"; do
       if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
     done
@@ -45,7 +49,12 @@ resilience_lab() (
   rabbit_forward "$survivor"
 
   docker build --target api -t parcial3-resilience-api:lab application > "$evidence/build-api.log" 2>&1
-  "$k3d" image import parcial3-resilience-api:lab --cluster "$cluster"
+  docker save parcial3-resilience-api:lab -o "$root/resilience-api.tar"
+  for node in "$stable" "$target" "k3d-$cluster-server-2"; do
+    docker exec -i "$node" k3s ctr --namespace k8s.io images import - < "$root/resilience-api.tar"
+    docker exec "$node" k3s crictl inspecti docker.io/library/parcial3-resilience-api:lab |
+      jq -e --arg node "$node" '{node: $node, image: .status.id} | select(.image != null)'
+  done | tee "$evidence/imported-images.jsonl"
   kube create namespace "$app_ns"
   kube -n "$app_ns" create secret generic catalog-lab \
     --from-literal=DB_PASSWORD="$(openssl rand -hex 24)" \
