@@ -199,6 +199,13 @@ Los resultados de cada laboratorio corresponden al escenario y la topología uti
 - [Operación y recuperación](docs/FASE-8-RUNBOOKS.md)
 - [Evidencia de la entrada HTTPS](docs/evidencias/P8.5-RETIRO-BALANCEADORES.md)
 
+
+## Documentación completa
+
+La documentación completa del proyecto se encuentra disponible en la [Wiki de GitHub](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/wiki), donde se explica el desarrollo de cada fase, la arquitectura implementada, las configuraciones, las pruebas realizadas y sus respectivas evidencias.
+
+**[Consultar la Wiki del proyecto](https://github.com/Davidisai28/sistema-distribuido-kubernetes-entrega/wiki)**
+
 ---
 
 Proyecto desarrollado para la asignatura **Sistemas Distribuidos**, con énfasis en orquestación, comunicación entre servicios, disponibilidad, persistencia, automatización, seguridad y observabilidad.
