@@ -1,4 +1,4 @@
-FROM node:22-alpine AS bundle
+FROM node:26-alpine AS bundle
 WORKDIR /web
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
