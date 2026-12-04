@@ -15,7 +15,7 @@
     "@opentelemetry/instrumentation": "0.301.2",
     "@opentelemetry/sdk-node": "0.301.2",
     "amqplib": "0.10.9",
-    "mongodb": "^6.17.0",
+    "mongodb": "^7.9.1",
     "mysql2": "^3.14.1",
     "redis": "^5.5.6"
   },
